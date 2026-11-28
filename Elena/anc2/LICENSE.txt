@@ -1,6 +1,6 @@
 The MIT License (MIT)
 
-Copyright (c) 2026 23ET (https://codepen.io/editor/23ET/pen/01a1a0f7-026d-7792-938a-469e0eb7b7e9)
+Copyright (c) 2026 23ET (https://codepen.io/editor/23ET/pen/01a20d55-c646-76da-ab3f-1744306567d5)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
