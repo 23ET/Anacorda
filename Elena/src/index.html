@@ -29,6 +29,8 @@
       <div id="levelInfo" class="level-info hidden">
       LVL <span id="levelVal">1</span> : <span id="levelKey">Gm</span>
       </div>
+      <!-- Notes of the current scale/chord: green = collected, grey = still to collect -->
+    <div id="noteProgress" class="note-progress hidden"></div>
    </div>
 <!--<span> isolate the two parts that change: the level's number and  name, JS modifies only those parts, without rewriting the entire sentence.-->
   
@@ -50,7 +52,7 @@
    <div id="modeMenu" class="menu-screen hidden">
     <button class="menu-btn btn-green" id="btnScale">Scale Mode</button>
     <button class="menu-btn btn-red" id="btnHarmony">Harmony Mode</button>
-    <button class="menu-btn btn-outline" id="btnPractice">Free Mode</button>
+    <button class="menu-btn btn-outline" id="btnFree">Free Mode</button>
     <button class="back-btn" id="btnBack">← Back</button>
     </div>
   <!-- Controls screen: appears for 5 seconds before the countdown-->

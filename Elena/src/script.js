@@ -17,7 +17,7 @@ const btnHighScore = document.getElementById("btnHighScore");
 // Mode menu buttons and back button
 const btnScale = document.getElementById("btnScale");
 const btnHarmony = document.getElementById("btnHarmony");
-const btnPractice = document.getElementById("btnPractice");
+const btnFree = document.getElementById("btnFree");
 const btnBack = document.getElementById("btnBack");
 
 // screen with arrows
@@ -375,7 +375,7 @@ const NOTE_BASE_URLS = [
    - file:  the file name inside the GitHub folder
    - beats: how long the note lasts, in beats (quarter note = 1 beat).
             The shorter the note, the bigger the speed boost when it is eaten.
-   The keys (semicroma, croma, ...) must be the same as the keys of EMBEDDED_FOOD in sprite.js. */
+   The keys (semicroma, croma, ...) must be the same as the keys of  EMBEDDED_NOTES in sprite.js. */
 const NOTES = {
   semicroma:  { file: 'semicroma.png',  beats: 0.25 }, // sixteenth note
   croma:      { file: 'croma.png',      beats: 0.5  }, // eighth note
@@ -433,6 +433,103 @@ Object.keys(NOTES).forEach((name) => {
 });
 
 // ==========================================
+// 2C. MUSIC THEORY: SCALES AND CHORDS
+// ==========================================
+
+// The seven note letters and their pitch class (0 = C, 1 = C#/Db, ... 11 = B)
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const NATURAL_PC = [0, 2, 4, 5, 7, 9, 11];
+
+/* Reads a root like "G", "F#" or "Bb" and returns:
+   - letterIndex: position of the letter in LETTERS (G = 4)
+   - pc: pitch class of the root (G = 7, Bb = 10) */
+function parseRoot(rootText) {
+  const m = /^([A-Ga-g])(#{1,2}|b{1,2})?$/.exec(rootText.trim());
+  if (!m) throw new Error(`Invalid root note: ${rootText}`);
+
+  const letterIndex = LETTERS.indexOf(m[1].toUpperCase());
+  let pc = NATURAL_PC[letterIndex];
+
+  // Each "#" raises the note by one semitone, each "b" lowers it by one
+  for (const ch of (m[2] || '')) pc += (ch === '#') ? 1 : -1;
+
+  return { letterIndex, pc: ((pc % 12) + 12) % 12 };
+}
+
+/* Gives a note its correct NAME.
+   - letterStep: how many letters above the root (a third = 2 letters up, a fifth = 4...)
+   - semitones: how far above the root the note really is, in semitones
+   Using the letter steps is what produces correct spelling: in G minor the third is
+   "Bb" (letter B), never "A#". */
+function spellNote(root, letterStep, semitones) {
+  const letterIndex = (root.letterIndex + letterStep) % 7;
+  const targetPc = (root.pc + semitones) % 12;
+
+  // Distance between the wanted pitch and the natural note of that letter, folded into -5..+6
+  let diff = (targetPc - NATURAL_PC[letterIndex] + 12) % 12;
+  if (diff > 6) diff -= 12;
+
+  const accidental = diff > 0 ? '#'.repeat(diff) : 'b'.repeat(-diff);
+  return LETTERS[letterIndex] + accidental;
+}
+
+/* Scales: "semis" = distance in semitones of the 7 degrees from the root.
+   "pick" (optional) = which degrees to keep, used for the 5-note pentatonic scales. */
+const SCALES = {
+  major:           { semis: [0, 2, 4, 5, 7, 9, 11] },
+  minor:           { semis: [0, 2, 3, 5, 7, 8, 10] },   // natural minor
+  harmonicMinor:   { semis: [0, 2, 3, 5, 7, 8, 11] },
+  dorian:          { semis: [0, 2, 3, 5, 7, 9, 10] },
+  mixolydian:      { semis: [0, 2, 4, 5, 7, 9, 10] },
+  majorPentatonic: { semis: [0, 2, 4, 5, 7, 9, 11], pick: [0, 1, 2, 4, 5] },
+  minorPentatonic: { semis: [0, 2, 3, 5, 7, 8, 10], pick: [0, 2, 3, 4, 6] }
+};
+
+/* Chords: each note is [letterStep, semitones] above the root.
+   The key is the quality written after the root: "" = major, "m" = minor, "7", ... */
+const CHORDS = {
+  '':     [[0, 0], [2, 4], [4, 7]],                // major triad: 1 3 5
+  'm':    [[0, 0], [2, 3], [4, 7]],                // minor triad: 1 b3 5
+  'dim':  [[0, 0], [2, 3], [4, 6]],                // diminished
+  'aug':  [[0, 0], [2, 4], [4, 8]],                // augmented
+  'sus2': [[0, 0], [1, 2], [4, 7]],
+  'sus4': [[0, 0], [3, 5], [4, 7]],
+  '7':    [[0, 0], [2, 4], [4, 7], [6, 10]],       // dominant seventh
+  'maj7': [[0, 0], [2, 4], [4, 7], [6, 11]],
+  'm7':   [[0, 0], [2, 3], [4, 7], [6, 10]],
+  'm7b5': [[0, 0], [2, 3], [4, 6], [6, 10]]
+};
+
+// generateScale('G', 'minor') -> ['G', 'A', 'Bb', 'C', 'D', 'Eb', 'F']
+function generateScale(rootText, type) {
+  const root = parseRoot(rootText);
+  const def = SCALES[type];
+  if (!def) throw new Error(`Unknown scale type: ${type}`);
+
+  // Which of the 7 degrees to use (all of them, unless "pick" says otherwise)
+  const degrees = def.pick || [0, 1, 2, 3, 4, 5, 6];
+  return degrees.map((d) => spellNote(root, d, def.semis[d]));
+}
+
+// generateChord('Gm7') -> ['G', 'Bb', 'D', 'F']
+function generateChord(symbol) {
+  // Root = a letter + up to two accidentals, quality = everything that follows
+  const m = /^([A-G][#b]{0,2})(.*)$/.exec(symbol.trim());
+  if (!m) throw new Error(`Invalid chord symbol: ${symbol}`);
+
+  const def = CHORDS[m[2]];
+  if (!def) throw new Error(`Unknown chord quality: "${m[2]}" in ${symbol}`);
+
+  const root = parseRoot(m[1]);
+  return def.map(([letterStep, semis]) => spellNote(root, letterStep, semis));
+}
+
+// Pitch class of a note name ('Bb' -> 10): used to compare notes spelled differently (A# = Bb)
+function nameToPc(name) {
+  return parseRoot(name).pc;
+}
+
+// ==========================================
 // 3. STATE AND MOTION VARIABLES
 // ==========================================
 let posX = 0; // current horizontal position of the title
@@ -449,23 +546,10 @@ let bouncing = true; // true while the title is still bouncing
    Starts as null until the game places the first one. */
 let food = null;
 
-// Puts a random note on a random free cell inside the playable rows
+// Puts a random rhythm note on a free cell (never on the snake or on the pitch notes)
 function placeFood() {
-    const columns = COLS;   // number of grid columns (30 with a 600px canvas)
-  let spot;
-
-  // Keep drawing random cells until one is NOT covered by the snake
-  do {
-    spot = {
-      x: Math.floor(Math.random() * columns),
-      y: MIN_ROW + Math.floor(Math.random() * (MAX_ROW - MIN_ROW + 1))
-    };
-  } while (snake.some(segment => segment.x === spot.x && segment.y === spot.y));
-
-  // Pick one of the four notes at random
-  const names = Object.keys(NOTES);
-  spot.note = names[Math.floor(Math.random() * names.length)];
-
+  const spot = randomFreeCell();                // free cell inside the playable rows
+  spot.note = pickRandom(Object.keys(NOTES));   // croma, minima, semicroma or semiminima
   food = spot;
 }
 
@@ -484,8 +568,9 @@ function drawFood(ctx) {
     return;
   }
 
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;          // keep pixel-art edges crisp
+   ctx.save();
+  ctx.imageSmoothingEnabled = true;       // smooth downscale: thin details (flags, stems) survive
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, x, y, GRID_SIZE, GRID_SIZE);   // one full cell
   ctx.restore();
 }
@@ -603,9 +688,9 @@ btnHarmony.addEventListener("click", (e) => {
   startGame("Harmony Mode");
 });
 
-btnPractice.addEventListener("click", (e) => {
+btnFree.addEventListener("click", (e) => {
   e.stopPropagation();
-  startGame("Practice Mode");
+  startGame("Free Mode");
 });
 
 // ==========================================
@@ -618,7 +703,7 @@ const CONTROLS_DURATION = 4000; // how long the arrows remain visible
 const MODE_COLORS = {
   "Scale Mode": "#39FF14",
   "Harmony Mode": "#ff0055",
-  "Practice Mode": "#ffffff"
+  "Free Mode": "#ffffff"
 };
 
 function startCountdown(modeName, onFinish) {
@@ -707,10 +792,10 @@ const GRID_SIZE = 20;   // each grid cell is 20x20px
 
 // Grid size is now calculated from the canvas size in the HTML
 const COLS = Math.floor(canvas.width / GRID_SIZE);    // number of columns (600 / 20 = 30)
-const ROWS = Math.floor(canvas.height / GRID_SIZE);   // number of rows    (600 / 20 = 30)
+const ROWS = Math.floor(canvas.height / GRID_SIZE);   // number of rows    (580 / 20 = 29)
 
 // Space taken by the HTML elements that sit on top of the canvas
-const TOP_RESERVED = 100;      // px used by the header and the level line
+const TOP_RESERVED = 140;      // px used by the header and the level line
 const BOTTOM_RESERVED = 60;    // px used by the score box
 
 // First and last rows where the snake is allowed to move
@@ -731,7 +816,7 @@ let gameLoopId = null;
      semiminima (1 beat)     -> 160 ms per move  (reference speed)
      minima     (2 beats)    -> 320 ms per move  (half speed)
    Smaller BEAT_INTERVAL = everything faster, the ratios stay the same. */
-const BEAT_INTERVAL = 160;
+const BEAT_INTERVAL = 200;
 
 // Before eating any note the snake moves at the quarter-note speed
 const START_INTERVAL = BEAT_INTERVAL;
@@ -752,6 +837,287 @@ function setSpeedForNote(noteName) {
   currentInterval = newInterval;
   console.log(`${noteName}: one move every ${newInterval} ms`);   // handy for testing
   startGameLoop();                                // apply the new speed immediately
+}
+
+// ----- GAME MODES, LEVELS AND NOTES TO CHOOSE FROM -----
+
+// Name of the free composition mode (the old "Practice Mode")
+const FREE_MODE_NAME = 'Free Mode';
+
+/* Levels of the two "challenge" modes (Free Mode has no levels).
+   - label: text shown in the header ("LVL 1 : G minor")
+   - kind 'scale' needs root + type (see SCALES); kind 'chord' needs symbol (see CHORDS). */
+const LEVELS_BY_MODE = {
+  'Scale Mode': [
+    { label: 'G minor',    kind: 'scale', root: 'G', type: 'minor' },
+    { label: 'C major',    kind: 'scale', root: 'C', type: 'major' },
+    { label: 'D dorian',   kind: 'scale', root: 'D', type: 'dorian' },
+    { label: 'A min pent', kind: 'scale', root: 'A', type: 'minorPentatonic' }
+  ],
+  'Harmony Mode': [
+    { label: 'Gm',    kind: 'chord', symbol: 'Gm' },
+    { label: 'C',     kind: 'chord', symbol: 'C' },
+    { label: 'G7',    kind: 'chord', symbol: 'G7' },
+    { label: 'Fmaj7', kind: 'chord', symbol: 'Fmaj7' }
+  ]
+};
+
+let freeMode = false;                              // true while playing Free Mode
+let activeLevels = LEVELS_BY_MODE['Scale Mode'];   // set again every time a game starts
+let currentLevelIndex = 0;
+
+// ----- Settings of the challenge modes (Scale / Harmony) -----
+const PITCH_OPTIONS = 3;       // notes on the board at the same time (1 right + the others wrong)
+const PITCH_POINTS = 5;        // points for a correct note
+const WRONG_PENALTY = 2;       // points lost for a wrong note
+const MIN_SNAKE_LENGTH = 3;    // a wrong note shortens the snake, but never below this
+
+/* true  -> the header shows all the notes still to collect (easier, good for learning)
+   false -> missing notes are shown as "?" (harder: the player must know the scale) */
+const SHOW_MISSING_NOTES = true;
+
+// ----- Settings of the Free Mode -----
+const FREE_NOTES_ON_BOARD = 5;     // how many notes are on the board at the same time
+const COMPOSITION_VISIBLE = 6;     // how many of the last composed notes the header shows
+
+// Durations written as fractions of a whole note (font-safe, no music symbols needed)
+const RHYTHM_LABELS = {
+  minima: '1/2',
+  semiminima: '1/4',
+  croma: '1/8',
+  semicroma: '1/16'
+};
+
+// Names of the 12 notes used by the Free Mode and for the WRONG notes of the other modes
+const FLAT_NAMES  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FREE_NOTE_NAMES = SHARP_NAMES;   // use FLAT_NAMES here if you prefer Bb, Eb...
+
+// ----- State -----
+let levelTargets = [];      // challenge modes: note names the level asks for, e.g. ['G','Bb','D']
+let levelCollected = [];    // challenge modes: names already eaten in this level
+let pitchFoods = [];        // notes currently on the board: { x, y, label, correct }
+
+/* Free Mode: the song composed so far, one entry per eaten note:
+   { name: 'G', rhythm: 'croma', beats: 0.5 } */
+let composition = [];
+
+/* Free Mode: duration given to the next note you eat.
+   It changes every time the snake eats a rhythm note (croma, minima, ...). */
+let currentRhythm = 'semiminima';
+
+// Header line under "LVL x" (element added in index.html)
+const noteProgress = document.getElementById('noteProgress');
+
+// ----- Helpers for placing things on the board -----
+
+// Is this cell free of the snake, the rhythm note and the other pitch notes?
+function isCellFree(x, y) {
+  if (snake.some((s) => s.x === x && s.y === y)) return false;
+  if (food && food.x === x && food.y === y) return false;
+  if (pitchFoods.some((p) => p.x === x && p.y === y)) return false;
+  return true;
+}
+
+// Picks a random free cell inside the playable rows
+function randomFreeCell() {
+  let x, y, tries = 0;
+  do {
+    x = Math.floor(Math.random() * COLS);   // COLS = number of grid columns (30 with a 600px canvas)
+    y = MIN_ROW + Math.floor(Math.random() * (MAX_ROW - MIN_ROW + 1));
+    tries++;
+  } while (!isCellFree(x, y) && tries < 500);   // 500 = safety limit, never loops forever
+  return { x, y };
+}
+
+// Returns a random element of an array
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+// ----- Starting a mode -----
+
+// Called by initGame(): prepares the notes of the chosen mode
+function startMode(modeName) {
+  freeMode = (modeName === FREE_MODE_NAME);
+
+  if (freeMode) {
+    startFreeMode();
+  } else {
+    // Unknown mode names fall back to the Scale Mode levels
+    activeLevels = LEVELS_BY_MODE[modeName] || LEVELS_BY_MODE['Scale Mode'];
+    startLevel(0);
+  }
+}
+
+// ----- FREE MODE -----
+
+// Starts a free composition: empty song and FREE_NOTES_ON_BOARD notes to choose from
+function startFreeMode() {
+  composition = [];
+  currentRhythm = 'semiminima';   // quarter note until a rhythm note is eaten
+  levelTargets = [];
+  levelCollected = [];
+  pitchFoods = [];
+
+  setLevel(1, 'Free');            // header: "LVL 1 : Free"
+  setScore(0);
+
+  for (let i = 0; i < FREE_NOTES_ON_BOARD; i++) addFreeNote();
+  updateNoteProgress();
+}
+
+// Adds ONE note to the board, with a name that is not already on the board
+function addFreeNote() {
+  const namesOnBoard = pitchFoods.map((p) => p.label);
+  const pool = FREE_NOTE_NAMES.filter((n) => !namesOnBoard.includes(n));
+  const cell = randomFreeCell();
+
+  // In Free Mode every note is "correct": the player decides what to play
+  pitchFoods.push({ x: cell.x, y: cell.y, label: pickRandom(pool), correct: true });
+}
+
+// ----- CHALLENGE MODES (Scale / Harmony) -----
+
+// Starts a level: builds the list of notes and puts the first choices on the board
+function startLevel(index) {
+  currentLevelIndex = index % activeLevels.length;
+  const level = activeLevels[currentLevelIndex];
+
+  levelTargets = (level.kind === 'scale')
+    ? generateScale(level.root, level.type)
+    : generateChord(level.symbol);
+  levelCollected = [];
+  pitchFoods = [];
+
+  setLevel(currentLevelIndex + 1, level.label);   // updates "LVL x : name" in the header
+  spawnPitchFoods();
+  updateNoteProgress();
+}
+
+/* Puts PITCH_OPTIONS notes on the board: exactly ONE correct (a note still to collect)
+   and the others wrong (notes that are NOT in the scale/chord). */
+function spawnPitchFoods() {
+  pitchFoods = [];
+
+  const targetPcs = levelTargets.map(nameToPc);
+  const remaining = levelTargets.filter((n) => !levelCollected.includes(n));
+
+  // Choices as {label, correct}. The correct one is a random note still missing
+  const options = [{ label: pickRandom(remaining), correct: true }];
+
+  // Wrong notes: chromatic notes whose pitch is NOT in the level (spelled like the level)
+  const useFlats = levelTargets.some((n) => n.includes('b'));
+  const wrongPool = (useFlats ? FLAT_NAMES : SHARP_NAMES)
+    .filter((n) => !targetPcs.includes(nameToPc(n)));
+
+  while (options.length < PITCH_OPTIONS && wrongPool.length) {
+    const i = Math.floor(Math.random() * wrongPool.length);
+    options.push({ label: wrongPool.splice(i, 1)[0], correct: false });   // no repeats
+  }
+
+  // Each choice goes on its own random free cell
+  options.forEach((opt) => {
+    const cell = randomFreeCell();
+    pitchFoods.push({ x: cell.x, y: cell.y, label: opt.label, correct: opt.correct });
+  });
+}
+
+// ----- Drawing -----
+
+// Draws every pitch note as a small tile with its name (the correct one looks like the others)
+function drawPitchFoods(ctx) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.floor(GRID_SIZE * 0.6)}px GamePaused, monospace`;
+
+  pitchFoods.forEach((p) => {
+    const x = p.x * GRID_SIZE;
+    const y = p.y * GRID_SIZE;
+
+    ctx.fillStyle = '#111';                       // dark tile
+    ctx.fillRect(x + 1, y + 1, GRID_SIZE - 2, GRID_SIZE - 2);
+    ctx.strokeStyle = '#00ffcc';                  // turquoise border
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1.5, y + 1.5, GRID_SIZE - 3, GRID_SIZE - 3);
+    ctx.fillStyle = '#00ffcc';                    // note name
+    ctx.fillText(p.label, x + GRID_SIZE / 2, y + GRID_SIZE / 2 + 1);
+  });
+
+  ctx.restore();
+}
+
+// ----- Eating a pitch note -----
+
+/* Called when the head lands on the pitch note number `index`.
+   Returns 'correct' or 'wrong' so updateAndDraw() knows whether the snake grows or shrinks. */
+function eatPitchFood(index) {
+  const eaten = pitchFoods[index];
+
+  // FREE MODE: the note is added to the song with the current rhythm. Always grows, never penalized.
+  if (freeMode) {
+    composition.push({
+      name: eaten.label,
+      rhythm: currentRhythm,
+      beats: NOTES[currentRhythm].beats
+    });
+    setScore(composition.length);   // score = number of notes in the song
+
+    pitchFoods.splice(index, 1);    // remove the eaten note...
+    addFreeNote();                  // ...and put ONE new note on the board; the others stay still
+    updateNoteProgress();
+    return 'correct';
+  }
+
+  // CHALLENGE MODES
+  let result;
+
+  if (eaten.correct) {
+    levelCollected.push(eaten.label);
+    setScore(score + PITCH_POINTS);
+    result = 'correct';
+  } else {
+    setScore(Math.max(0, score - WRONG_PENALTY));   // the score never goes below 0
+    result = 'wrong';
+  }
+
+  if (levelCollected.length >= levelTargets.length) {
+    startLevel(currentLevelIndex + 1);   // all notes collected: next level (loops back at the end)
+  } else {
+    spawnPitchFoods();                   // new set of choices
+  }
+
+  updateNoteProgress();
+  return result;
+}
+
+// ----- Header line -----
+
+/* Challenge modes: the notes of the level (collected = green, missing = grey).
+   Free Mode: the last notes of the song with their duration, then the current rhythm in [ ]. */
+function updateNoteProgress() {
+  if (!noteProgress) return;
+
+  if (freeMode) {
+    const lastNotes = composition.slice(-COMPOSITION_VISIBLE);
+    const olderCount = composition.length - lastNotes.length;
+
+    const dots = olderCount > 0 ? '<span class="note-todo">…</span> ' : '';   // "…" = older notes not shown
+    const song = lastNotes
+      .map((n) => `<span class="note-done">${n.name}<small>${RHYTHM_LABELS[n.rhythm]}</small></span>`)
+      .join(' ');
+    const rhythm = `<span class="note-todo">[${RHYTHM_LABELS[currentRhythm]}]</span>`;   // next note's duration
+
+    noteProgress.innerHTML = dots + song + ' ' + rhythm;
+    return;
+  }
+
+  noteProgress.innerHTML = levelTargets
+    .map((n) => levelCollected.includes(n)
+      ? `<span class="note-done">${n}</span>`
+      : `<span class="note-todo">${SHOW_MISSING_NOTES ? n : '?'}</span>`)
+    .join(' ');
 }
 
 // Extra pixels each sprite is stretched along the movement direction (hides gaps).
@@ -799,20 +1165,25 @@ function initGame(modeName = "Standard") {
   levelInfo.classList.remove("hidden");
   scoreContainer.classList.remove("hidden");
 
-  setLevel(1, "Gm");
   setScore(0);
 
   snake = [
     { x: 10, y: 10 }, // Head
-    { x: 9, y: 10 }, // Body
-    { x: 8, y: 10 } // Tail
+    { x: 9, y: 10 },  // Body
+    { x: 8, y: 10 }   // Tail
   ];
   direction = { x: 1, y: 0 };
   nextDirection = { x: 1, y: 0 };
 
-  // Reset the speed for the new game and start the loop (placeFood() needs the snake to exist)
-  currentInterval = START_INTERVAL;   // back to the starting speed for the new game
-  placeFood();
+  // Every new game starts at the quarter-note speed (otherwise it would keep the old speed)
+  currentInterval = START_INTERVAL;
+
+  pitchFoods = [];
+  food = null;
+  placeFood();            // the rhythm note (changes the speed and the duration of the next notes)
+
+  startMode(modeName);    // Free Mode: empty song.  Scale / Harmony: level 1
+  if (noteProgress) noteProgress.classList.remove("hidden");   // show the notes line
   startGameLoop();
 }
 
@@ -829,21 +1200,36 @@ function updateAndDraw() {
   if (head.y < MIN_ROW) head.y = MAX_ROW;
   if (head.y > MAX_ROW) head.y = MIN_ROW;
 
-  // NEW: did the head land on the current note? (food is null until the first note is placed)
+    // Did the head land on the rhythm note?
   const ateFood = food !== null && head.x === food.x && head.y === food.y;
 
-  // Add the new head in front, as before
+  // Did the head land on one of the pitch notes? (-1 = none)
+  const pitchIndex = pitchFoods.findIndex((p) => p.x === head.x && p.y === head.y);
+
+  // Add the new head in front
   snake.unshift(head);
 
-  // NEW: this replaces the old unconditional snake.pop()
+  let grow = false;      // true -> the tail is NOT removed, so the snake gets longer
+  let shrink = false;    // true -> a wrong note was eaten, the snake gets shorter
+
   if (ateFood) {
-    // Do NOT remove the last segment: the snake grows by one cell, so the bellows stretches
-    setScore(score + 1);          // +1 point (uses the existing setScore function)
-        setSpeedForNote(food.note);   // the speed now depends on the note eaten
-    placeFood();                  // a new random note on a free cell
-  } else {
-    snake.pop();                  // normal move: remove the tail, the length stays the same
+    if (!freeMode) setScore(score + 1);   // in Free Mode the score is the length of the song
+    setSpeedForNote(food.note);           // speed = duration of the note just eaten
+    currentRhythm = food.note;            // the next notes you eat get this duration (Free Mode)
+    updateNoteProgress();                 // refresh the "[1/8]" in the header
+    placeFood();
+    grow = true;
+  } 
+
+  if (pitchIndex !== -1) {
+    const result = eatPitchFood(pitchIndex);
+    if (result === 'correct') grow = true;
+    else shrink = true;
   }
+
+  if (!grow) snake.pop();                                   // normal move: length unchanged
+  if (shrink && snake.length > MIN_SNAKE_LENGTH) snake.pop();   // wrong note: one cell shorter
+ 
 
   ctx.fillStyle = "#111";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -859,6 +1245,7 @@ function updateAndDraw() {
   // NEW: draw the note before the snake, so the snake is drawn on top of it
   drawFood(ctx);
 
+  drawPitchFoods(ctx);   // the notes to choose from, drawn under the snake
   // Draw from tail to head so the head always overlaps the body cleanly
   for (let i = snake.length - 1; i >= 0; i--) {
     const segment = snake[i];

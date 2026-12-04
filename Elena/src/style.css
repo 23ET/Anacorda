@@ -166,6 +166,22 @@ canvas {
   color: #00ffcc;
   user-select: none; /*you can't select the text*/
 }
+/* Line under "LVL x : name" listing the notes of the level */
+.note-progress {
+  margin-top: 6px;
+  font-family: 'GamePaused', monospace;
+  font-size: 16px;
+  letter-spacing: 3px;
+  user-select: none;
+}
+.note-todo { color: #666; }      /* still to collect */
+.note-done { color: #39FF14; }   /* already collected */
+/* Duration written after each composed note, e.g. G 1/8 */
+.note-progress small {
+  font-size: 10px;
+  margin-left: 2px;
+  letter-spacing: 0;
+}
 
 /* ==========================================
    5. MENU 
@@ -238,7 +254,7 @@ canvas {
   box-shadow: 0 0 20px rgba(255, 0, 85, 0.7);
 }
 
-/* Practice Mode (white / Outline) */
+/* Free Mode (white / Outline) */
 .btn-outline {
   color: #ffffff;
   border: 2px solid #ffffff;
