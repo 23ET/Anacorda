@@ -96,7 +96,17 @@
          </div>
 
         </div>
-<!--Loads and executes the external JavaScript file named script.js.-->
+
+ <!-- Game over screen: shown when the snake eats itself or makes 3 wrong notes in a row -->
+  <div id="gameOverScreen" class="menu-screen hidden">
+    <p class="gameover-title">GAME OVER</p>
+    <p class="gameover-reason" id="gameOverReason"></p>
+    <p class="gameover-stats" id="gameOverStats"></p>
+    <button class="menu-btn btn-yellow" id="btnPlayAgain">PLAY AGAIN</button>
+    <button class="menu-btn btn-outline" id="btnGameOverMenu">MENU</button>
+  </div>
+  
+ <!--Loads and executes the external JavaScript file named script.js.-->
     <script src="sprite.js"></script>
     <script src="script.js"></script>
    </body>

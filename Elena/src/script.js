@@ -29,6 +29,13 @@ const levelVal = document.getElementById("levelVal");
 const levelKey = document.getElementById("levelKey");
 const scoreVal = document.getElementById("scoreVal");
 
+// Game over screen
+const gameOverScreen = document.getElementById("gameOverScreen");
+const gameOverReason = document.getElementById("gameOverReason");
+const gameOverStats = document.getElementById("gameOverStats");
+const btnPlayAgain = document.getElementById("btnPlayAgain");
+const btnGameOverMenu = document.getElementById("btnGameOverMenu");
+
 // ==========================================
 // 2. LOADING THE SNAKE IMAGES (resilient version)
 // ==========================================
@@ -807,6 +814,60 @@ let direction = { x: 1, y: 0 };
 let nextDirection = { x: 1, y: 0 };
 let gameLoopId = null;
 
+
+// ----- GAME OVER -----
+
+const MAX_WRONG_STREAK = 3;   // wrong notes in a row that end the game (Scale and Harmony only)
+let wrongStreak = 0;          // wrong notes eaten in a row right now
+let isGameOver = false;       // true from the moment the game ends until a new game starts
+let currentModeName = "";     // the mode being played, needed by PLAY AGAIN
+
+// Ends the game: stops the snake, dims the board and shows the game over screen
+function endGame(reason) {
+  isGameOver = true;
+
+  // Stop the game loop
+  if (gameLoopId) {
+    clearInterval(gameLoopId);
+    gameLoopId = null;
+  }
+
+  // Dim the last frame, so it stays visible behind the menu
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  gameOverReason.textContent = reason;
+  gameOverStats.textContent = `${freeMode ? "NOTES" : "SCORE"}: ${score}`;
+  gameOverScreen.classList.remove("hidden");
+}
+
+// PLAY AGAIN: same mode, starts again from the countdown
+btnPlayAgain.addEventListener("click", (e) => {
+  e.stopPropagation();
+  gameOverScreen.classList.add("hidden");
+  staticHeader.classList.add("hidden");        // hidden during the countdown, like in a normal start
+  scoreContainer.classList.add("hidden");
+  startCountdown(currentModeName, () => initGame(currentModeName));
+});
+
+// MENU: back to the main menu
+btnGameOverMenu.addEventListener("click", (e) => {
+  e.stopPropagation();
+  gameOverScreen.classList.add("hidden");
+  scoreContainer.classList.add("hidden");
+  levelInfo.classList.add("hidden");
+  if (noteProgress) noteProgress.classList.add("hidden");
+
+  // Clear the board
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#111";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  staticHeader.classList.remove("hidden");     // the header is shown together with the menus
+  mainMenu.classList.remove("hidden");
+});
+
 // ----- SPEED (set by the last note eaten) -----
 
 /* The snake makes one move every (note duration in beats) x BEAT_INTERVAL milliseconds,
@@ -1073,12 +1134,14 @@ function eatPitchFood(index) {
   // CHALLENGE MODES
   let result;
 
-  if (eaten.correct) {
+    if (eaten.correct) {
     levelCollected.push(eaten.label);
     setScore(score + PITCH_POINTS);
+    wrongStreak = 0;                                 // a correct note cancels the mistakes
     result = 'correct';
   } else {
-    setScore(Math.max(0, score - WRONG_PENALTY));   // the score never goes below 0
+    setScore(Math.max(0, score - WRONG_PENALTY));    // the score never goes below 0
+    wrongStreak++;                                   // one more mistake in a row
     result = 'wrong';
   }
 
@@ -1113,11 +1176,15 @@ function updateNoteProgress() {
     return;
   }
 
-  noteProgress.innerHTML = levelTargets
+  const notesHtml = levelTargets
     .map((n) => levelCollected.includes(n)
       ? `<span class="note-done">${n}</span>`
       : `<span class="note-todo">${SHOW_MISSING_NOTES ? n : '?'}</span>`)
     .join(' ');
+
+  // "MISS 1/3": mistakes in a row so far
+  noteProgress.innerHTML = notesHtml +
+    `<span class="note-miss">MISS ${wrongStreak}/${MAX_WRONG_STREAK}</span>`;
 }
 
 // Extra pixels each sprite is stretched along the movement direction (hides gaps).
@@ -1167,6 +1234,11 @@ function initGame(modeName = "Standard") {
 
   setScore(0);
 
+  // Reset the game over state for the new game
+  isGameOver = false;
+  wrongStreak = 0;
+  currentModeName = modeName;     // PLAY AGAIN uses it to restart in the same mode
+
   snake = [
     { x: 10, y: 10 }, // Head
     { x: 9, y: 10 },  // Body
@@ -1187,12 +1259,14 @@ function initGame(modeName = "Standard") {
   startGameLoop();
 }
 
-// Main game loop: updates snake coordinates and redraws the canvas
+ // Main game loop: updates snake coordinates and redraws the canvas
 function updateAndDraw() {
+  if (isGameOver) return;   // safety: a late timer tick after the game ended does nothing
+
   const ctx = canvas.getContext("2d");
   direction = nextDirection;
 
-    const head = {
+  const head = {
     x: (snake[0].x + direction.x + COLS) % COLS,
     y: snake[0].y + direction.y
   };
@@ -1200,11 +1274,20 @@ function updateAndDraw() {
   if (head.y < MIN_ROW) head.y = MAX_ROW;
   if (head.y > MAX_ROW) head.y = MIN_ROW;
 
-    // Did the head land on the rhythm note?
+  // Did the head land on the rhythm note?
   const ateFood = food !== null && head.x === food.x && head.y === food.y;
 
   // Did the head land on one of the pitch notes? (-1 = none)
   const pitchIndex = pitchFoods.findIndex((p) => p.x === head.x && p.y === head.y);
+
+  // Will the snake get longer on this move? (rhythm note or correct pitch note)
+  const willGrow = ateFood || (pitchIndex !== -1 && pitchFoods[pitchIndex].correct);
+
+  /* Did the head hit the snake's own body?
+     If the snake is NOT growing, the last cell (the tail) moves away on this same move,
+     so moving into the tail's cell is allowed: it is left out of the check. */
+  const bodyToCheck = willGrow ? snake : snake.slice(0, -1);
+  const hitSelf = bodyToCheck.some((s) => s.x === head.x && s.y === head.y);
 
   // Add the new head in front
   snake.unshift(head);
@@ -1219,7 +1302,7 @@ function updateAndDraw() {
     updateNoteProgress();                 // refresh the "[1/8]" in the header
     placeFood();
     grow = true;
-  } 
+  }
 
   if (pitchIndex !== -1) {
     const result = eatPitchFood(pitchIndex);
@@ -1227,9 +1310,8 @@ function updateAndDraw() {
     else shrink = true;
   }
 
-  if (!grow) snake.pop();                                   // normal move: length unchanged
+  if (!grow) snake.pop();                                       // normal move: length unchanged
   if (shrink && snake.length > MIN_SNAKE_LENGTH) snake.pop();   // wrong note: one cell shorter
- 
 
   ctx.fillStyle = "#111";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1242,10 +1324,9 @@ function updateAndDraw() {
     (MAX_ROW - MIN_ROW + 1) * GRID_SIZE
   );
 
-  // NEW: draw the note before the snake, so the snake is drawn on top of it
-  drawFood(ctx);
-
+  drawFood(ctx);         // the rhythm note
   drawPitchFoods(ctx);   // the notes to choose from, drawn under the snake
+
   // Draw from tail to head so the head always overlaps the body cleanly
   for (let i = snake.length - 1; i >= 0; i--) {
     const segment = snake[i];
@@ -1270,6 +1351,14 @@ function updateAndDraw() {
     }
 
     drawRotatedSprite(ctx, sprite, segment.x, segment.y, angle);
+  }
+
+  /* The checks for the end of the game come AFTER drawing, so the player sees
+     the final frame (the head over the body, or the last wrong note) before the game over screen. */
+  if (hitSelf) {
+    endGame("YOU ATE YOURSELF");
+  } else if (!freeMode && wrongStreak >= MAX_WRONG_STREAK) {
+    endGame(`${MAX_WRONG_STREAK} WRONG NOTES IN A ROW`);
   }
 }
 
