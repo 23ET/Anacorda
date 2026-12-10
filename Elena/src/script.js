@@ -1030,7 +1030,7 @@ function drawPitchFoods(ctx) {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `${Math.floor(GRID_SIZE * 0.6)}px GamePaused, monospace`;
+  ctx.font = `${Math.floor(GRID_SIZE * 0.6)}px PressStart2P, monospace`;
 
   pitchFoods.forEach((p) => {
     const x = p.x * GRID_SIZE;
