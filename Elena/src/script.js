@@ -20,6 +20,12 @@ const btnHarmony = document.getElementById("btnHarmony");
 const btnFree = document.getElementById("btnFree");
 const btnBack = document.getElementById("btnBack");
 
+// Difficulty menu (shown after Scale Mode or Harmony Mode)
+const difficultyMenu = document.getElementById("difficultyMenu");
+const btnAmateur = document.getElementById("btnAmateur");
+const btnExpert = document.getElementById("btnExpert");
+const btnDifficultyBack = document.getElementById("btnDifficultyBack");
+
 // screen with arrows
 const controlsScreen = document.getElementById("controlsScreen");
 
@@ -398,7 +404,7 @@ const NOTE_IMAGES = {};
 function loadEmbeddedNote(name) {
   // typeof check: if sprite.js is missing or not loaded before this file, we do not crash
   if (typeof EMBEDDED_NOTES === 'undefined' || !EMBEDDED_NOTES[name]) {
-    console.warn(`${name}: no base64 picture in sprite.js (EMBEDDED_FOOD.${name})`);
+    console.warn(`${name}: no base64 picture in sprite.js (EMBEDDED_NOTES.${name})`);
     return;
   }
   const img = new Image();
@@ -685,19 +691,47 @@ btnBack.addEventListener("click", (e) => {
   mainMenu.classList.remove("hidden");
 });
 
+/* Scale Mode and Harmony Mode first ask for the difficulty.
+   pendingMode remembers which mode was chosen while the player picks Amateur or Expert. */
+let pendingMode = "";
+
+function openDifficultyMenu(modeName) {
+  pendingMode = modeName;
+  modeMenu.classList.add("hidden");
+  difficultyMenu.classList.remove("hidden");
+}
+
 btnScale.addEventListener("click", (e) => {
   e.stopPropagation();
-  startGame("Scale Mode");
+  openDifficultyMenu("Scale Mode");
 });
 
 btnHarmony.addEventListener("click", (e) => {
   e.stopPropagation();
-  startGame("Harmony Mode");
+  openDifficultyMenu("Harmony Mode");
 });
 
+// Free Mode has no right or wrong notes, so it has no difficulty: it starts right away
 btnFree.addEventListener("click", (e) => {
   e.stopPropagation();
   startGame("Free Mode");
+});
+
+btnAmateur.addEventListener("click", (e) => {
+  e.stopPropagation();
+  startGame(pendingMode, "amateur");
+});
+
+btnExpert.addEventListener("click", (e) => {
+  e.stopPropagation();
+  startGame(pendingMode, "expert");
+});
+
+// "← Back": return to the mode menu
+btnDifficultyBack.addEventListener("click", (e) => {
+  e.stopPropagation();
+  difficultyMenu.classList.add("hidden");
+  modeMenu.classList.remove("hidden");
 });
 
 // ==========================================
@@ -713,7 +747,7 @@ const MODE_COLORS = {
   "Free Mode": "#ffffff"
 };
 
-function startCountdown(modeName, onFinish) {
+function startCountdown(modeName, onFinish, difficultyLabel = "")  {
   const ctx = canvas.getContext("2d");
   let stepIndex = 0;
   let stepStart = null;
@@ -740,6 +774,12 @@ function startCountdown(modeName, onFinish) {
     ctx.fillStyle = modeColor;
     ctx.font = "22px GamePaused, monospace";
     ctx.fillText(modeName.toUpperCase(), canvas.width / 2, 95);
+
+        // Difficulty under the mode name, in the same color (only for Scale and Harmony)
+    if (difficultyLabel) {
+      ctx.font = "16px GamePaused, monospace";
+      ctx.fillText(difficultyLabel, canvas.width / 2, 125);
+    }
 
     const text = COUNTDOWN_STEPS[stepIndex];
     const fontSize = 120 - 40 * progress;
@@ -780,17 +820,33 @@ function setScore(newScore) {
   scoreVal.textContent = score;
 }
 
-// Called when the player picks a game mode
-function startGame(modeName) {
+// Difficoltà scelta: "amateur" o "expert"
+let currentDifficulty = "amateur";
+
+// Testo da mostrare nel countdown (vuoto in Free Mode)
+function difficultyLabelFor(modeName, difficulty) {
+  return modeName === "Free Mode" ? "" : difficulty.toUpperCase();
+}
+
+// Chiamata quando il giocatore sceglie modalità e difficoltà
+function startGame(modeName, difficulty = "amateur") {
+  currentDifficulty = difficulty;          // la salviamo
+
   modeMenu.classList.add("hidden");
+  difficultyMenu.classList.add("hidden");  // ora il menu scompare
   staticHeader.classList.add("hidden");
   controlsScreen.classList.remove("hidden");
 
   setTimeout(() => {
     controlsScreen.classList.add("hidden");
-    startCountdown(modeName, () => initGame(modeName));
+    startCountdown(
+      modeName,
+      () => initGame(modeName),
+      difficultyLabelFor(modeName, difficulty)
+    );
   }, CONTROLS_DURATION);
 }
+
 
 // ==========================================
 // 9. SNAKE GAME ENGINE & SPRITE RENDERING
@@ -848,7 +904,11 @@ btnPlayAgain.addEventListener("click", (e) => {
   gameOverScreen.classList.add("hidden");
   staticHeader.classList.add("hidden");        // hidden during the countdown, like in a normal start
   scoreContainer.classList.add("hidden");
-  startCountdown(currentModeName, () => initGame(currentModeName));
+  startCountdown(
+    currentModeName,
+    () => initGame(currentModeName),
+    difficultyLabelFor(currentModeName, currentDifficulty)
+  );
 });
 
 // MENU: back to the main menu
@@ -933,9 +993,7 @@ const PITCH_POINTS = 5;        // points for a correct note
 const WRONG_PENALTY = 2;       // points lost for a wrong note
 const MIN_SNAKE_LENGTH = 3;    // a wrong note shortens the snake, but never below this
 
-/* true  -> the header shows all the notes still to collect (easier, good for learning)
-   false -> missing notes are shown as "?" (harder: the player must know the scale) */
-const SHOW_MISSING_NOTES = true;
+
 
 // ----- Settings of the Free Mode -----
 const FREE_NOTES_ON_BOARD = 5;     // how many notes are on the board at the same time
@@ -1176,11 +1234,14 @@ function updateNoteProgress() {
     return;
   }
 
+    // Amateur: every note is shown.  Expert: the missing notes are hidden behind "?"
+  const expert = currentDifficulty === "expert";
+
   const notesHtml = levelTargets
     .map((n) => levelCollected.includes(n)
-      ? `<span class="note-done">${n}</span>`
-      : `<span class="note-todo">${SHOW_MISSING_NOTES ? n : '?'}</span>`)
-    .join(' ');
+      ? `<span class="note-done">${n}</span>`                      // already eaten: always visible
+      : `<span class="note-todo">${expert ? "?" : n}</span>`)      // still missing: hidden in Expert
+    .join(" ");
 
   // "MISS 1/3": mistakes in a row so far
   noteProgress.innerHTML = notesHtml +

@@ -55,6 +55,15 @@
     <button class="menu-btn btn-outline" id="btnFree">Free Mode</button>
     <button class="back-btn" id="btnBack">← Back</button>
     </div>
+
+    <!-- choose the difficulty (only for Scale Mode and Harmony Mode) -->
+  <div id="difficultyMenu" class="menu-screen hidden">
+    <p class="start-subtitle">AMATEUR: YOU SEE THE NOTES TO EAT<br>EXPERT: NO HINTS</p>
+    <button class="menu-btn btn-yellow" id="btnAmateur">AMATEUR</button>
+    <button class="menu-btn btn-outline" id="btnExpert">EXPERT</button>
+    <button class="back-btn" id="btnDifficultyBack">← Back</button>
+  </div>
+
   <!-- Controls screen: appears for 5 seconds before the countdown-->
 
     <div id="controlsScreen" class="menu-screen hidden">
@@ -95,7 +104,7 @@
         </div>
          </div>
 
-        </div>
+        
 
  <!-- Game over screen: shown when the snake eats itself or makes 3 wrong notes in a row -->
   <div id="gameOverScreen" class="menu-screen hidden">
@@ -104,7 +113,8 @@
     <p class="gameover-stats" id="gameOverStats"></p>
     <button class="menu-btn btn-yellow" id="btnPlayAgain">PLAY AGAIN</button>
     <button class="menu-btn btn-outline" id="btnGameOverMenu">MENU</button>
-  </div>
+    </div>
+  </div> 
   
  <!--Loads and executes the external JavaScript file named script.js.-->
     <script src="sprite.js"></script>
