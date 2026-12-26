@@ -390,3 +390,107 @@ canvas {
   margin-left: 12px;
   color: #ff0055;
 }
+
+/* ==========================================
+   8. LEVEL GRID (Play Mode) AND LEVEL COMPLETE
+   Paste this at the END of style.css
+   ========================================== */
+
+/* 3 buttons per row; level 10 alone in the last row, in the centre */
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  gap: 10px;
+  justify-content: center;
+}
+.level-grid .level-btn:nth-child(10) {
+  grid-column: 2;
+}
+
+.level-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+  font-family: 'GamePaused', monospace;
+  font-size: 14px;
+  background-color: #111;
+  color: yellow;
+  border: 2px solid yellow;
+  box-shadow: 0 0 10px rgba(255, 255, 0, 0.3);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.level-btn:hover:not(:disabled) {
+  background-color: yellow;
+  color: #111;
+  box-shadow: 0 0 20px rgba(255, 255, 0, 0.7);
+}
+
+/* Completed level: green */
+.level-btn.done {
+  color: #39FF14;
+  border-color: #39FF14;
+  box-shadow: 0 0 10px rgba(57, 255, 20, 0.3);
+}
+.level-btn.done:hover:not(:disabled) {
+  background-color: #39FF14;
+  color: #111;
+  box-shadow: 0 0 20px rgba(57, 255, 20, 0.7);
+}
+
+/* Locked level: grey and not clickable */
+.level-btn.locked,
+.level-btn:disabled {
+  color: #555;
+  border-color: #444;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.menu-btn:focus-visible,
+.level-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* "LEVEL COMPLETE" title */
+.levelcomplete-title {
+  margin: 0;
+  font-family: 'CSGoals', monospace;
+  font-size: 40px;
+  color: #39FF14;
+  text-shadow: 0 0 12px rgba(57, 255, 20, 0.7);
+  user-select: none;
+}
+
+/* Locked level: pixel padlock with "LVL n" under it */
+.level-btn.locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  border-color: transparent;
+}
+.level-lock-img {
+  height: 44px;
+  width: auto;
+  image-rendering: pixelated;
+  display: block;
+  pointer-events: none;
+}
+.level-lock-label {
+  font-size: 12px;
+  color: #aaa;
+}
+
+/* Level page: start BELOW the yellow header line instead of being centred (so it never touches it) */
+#levelMenu {
+  top: 170px;                 /* increase this number to move the whole page down */
+  transform: translateX(-50%);
+  gap: 12px;
+}

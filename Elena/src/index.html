@@ -24,7 +24,7 @@
        </svg>
        </div>
      <div class="header-line"></div>
-  
+
       <!-- Level info: shown only on the play screen -->
       <div id="levelInfo" class="level-info hidden">
       LVL <span id="levelVal">1</span> : <span id="levelKey">Gm</span>
@@ -32,31 +32,28 @@
       <!-- Notes of the current scale/chord: green = collected, grey = still to collect -->
     <div id="noteProgress" class="note-progress hidden"></div>
    </div>
-<!--<span> isolate the two parts that change: the level's number and  name, JS modifies only those parts, without rewriting the entire sentence.-->
-  
-  <!-- hidden part when the game start-->
-  <!-- scoreVal show your points -->
+
+  <!-- scoreVal shows your points -->
    <div class="score hidden" id="scoreContainer">
     Score: <span id="scoreVal">0</span>
    </div>
-<!-- canvas it's the element were the games is codificated -->
+<!-- canvas: the element where the game is drawn -->
     <canvas id="snakeBoard" width="600" height="580"></canvas>
 
-  <!-- Menu -->
+  <!-- SCREEN 1: main menu -->
    <div id="mainMenu" class="menu-screen hidden">
     <button class="menu-btn btn-yellow" id="btnStart">NEW GAME</button>
-    <button class="menu-btn btn-yellow" id="btnHighScore">HIGH SCORE</button>
+    <button class="menu-btn btn-yellow" id="btnHighScore">SCORE</button>
    </div>
-  
-  <!-- choose your game -->
+
+  <!-- choose the mode: Play Mode (10 levels) or Practice Mode (to be defined) -->
    <div id="modeMenu" class="menu-screen hidden">
-    <button class="menu-btn btn-green" id="btnScale">Scale Mode</button>
-    <button class="menu-btn btn-red" id="btnHarmony">Harmony Mode</button>
-    <button class="menu-btn btn-outline" id="btnFree">Free Mode</button>
+    <button class="menu-btn btn-green" id="btnPlay">Play Mode</button>
+    <button class="menu-btn btn-outline" id="btnPractice">Practice Mode</button>
     <button class="back-btn" id="btnBack">← Back</button>
     </div>
 
-    <!-- choose the difficulty (only for Scale Mode and Harmony Mode) -->
+  <!-- SCREEN 2: choose the difficulty (after Play Mode or Practice Mode) -->
   <div id="difficultyMenu" class="menu-screen hidden">
     <p class="start-subtitle">AMATEUR: YOU SEE THE NOTES TO EAT<br>EXPERT: NO HINTS</p>
     <button class="menu-btn btn-yellow" id="btnAmateur">AMATEUR</button>
@@ -64,8 +61,14 @@
     <button class="back-btn" id="btnDifficultyBack">← Back</button>
   </div>
 
-  <!-- Controls screen: appears for 5 seconds before the countdown-->
+  <!-- SCREEN 3: the 10 levels of Play Mode (the buttons are created by script.js) -->
+  <div id="levelMenu" class="menu-screen hidden">
+    <p class="start-subtitle" id="levelMenuTitle">SELECT A LEVEL</p>
+    <div id="levelGrid" class="level-grid"></div>
+    <button class="back-btn" id="btnLevelBack">← Back</button>
+  </div>
 
+  <!-- Controls screen: appears before the countdown (only the first time) -->
     <div id="controlsScreen" class="menu-screen hidden">
 
     <!-- Instructions text -->
@@ -79,44 +82,54 @@
        <div class="arrow-cell">
         <img src="https://assets.codepen.io/7558/pixel-right-arrow.svg" class="arrow-img arrow-up" alt="Up Arrow">
        </div>
-       </div>
-      <div class="arrow-label">UP</div>
+     </div>
+     <div class="arrow-label">UP</div>
 
-    <!-- Row 2: left arrow, empty space in the middle, right arrow -->
-      <div class="arrow-row">
-        <div class="arrow-cell">
+     <!-- Row 2: left arrow, empty space in the middle, right arrow -->
+     <div class="arrow-row">
+       <div class="arrow-cell">
          <img src="https://assets.codepen.io/7558/pixel-right-arrow.svg" class="arrow-img arrow-left" alt="Left Arrow">
-        </div>
-        <div class="arrow-cell" style="width: 64px;"></div> <!-- spacer between the two arrows -->
-        <div class="arrow-cell">
-        <img src="https://assets.codepen.io/7558/pixel-right-arrow.svg" class="arrow-img arrow-right" alt="Right Arrow">
-        </div>
-        </div>
-       <div class="arrow-label arrow-left-right"><span>LEFT</span> <span>RIGHT</span></div>
-
-      <!-- Row 3: down arrow -->
-        <div class="arrow-row">
-         <div class="arrow-cell">
-          <img src="https://assets.codepen.io/7558/pixel-right-arrow.svg" class="arrow-img arrow-down" alt="Down Arrow">
-         </div>
        </div>
-       <div class="arrow-label">DOWN</div>
-        </div>
-         </div>
+       <div class="arrow-cell" style="width: 64px;"></div> <!-- spacer between the two arrows -->
+       <div class="arrow-cell">
+         <img src="https://assets.codepen.io/7558/pixel-right-arrow.svg" class="arrow-img arrow-right" alt="Right Arrow">
+       </div>
+     </div>
+     <div class="arrow-label arrow-left-right"><span>LEFT</span> <span>RIGHT</span></div>
 
-        
+     <!-- Row 3: down arrow -->
+     <div class="arrow-row">
+       <div class="arrow-cell">
+         <img src="https://assets.codepen.io/7558/pixel-right-arrow.svg" class="arrow-img arrow-down" alt="Down Arrow">
+       </div>
+     </div>
+     <div class="arrow-label">DOWN</div>
 
- <!-- Game over screen: shown when the snake eats itself or makes 3 wrong notes in a row -->
+    </div> <!-- closes arrow-controls -->
+  </div> <!-- closes controlsScreen -->
+
+  <!-- Level complete screen: shown when all the notes of a level are collected -->
+  <div id="levelCompleteScreen" class="menu-screen hidden">
+    <p class="levelcomplete-title">LEVEL COMPLETE</p>
+    <p class="gameover-reason" id="levelCompleteReason"></p>
+    <p class="gameover-stats" id="levelCompleteStats"></p>
+    <button class="menu-btn btn-green" id="btnNextLevel">NEXT LEVEL</button>
+    <button class="menu-btn btn-outline" id="btnLevelCompleteLevels">LEVELS</button>
+  </div>
+
+  <!-- Game over screen: shown when the snake eats itself or makes 3 wrong notes in a row -->
   <div id="gameOverScreen" class="menu-screen hidden">
     <p class="gameover-title">GAME OVER</p>
     <p class="gameover-reason" id="gameOverReason"></p>
     <p class="gameover-stats" id="gameOverStats"></p>
     <button class="menu-btn btn-yellow" id="btnPlayAgain">PLAY AGAIN</button>
+    <button class="menu-btn btn-outline" id="btnGameOverLevels">LEVELS</button>
     <button class="menu-btn btn-outline" id="btnGameOverMenu">MENU</button>
-    </div>
-  </div> 
-  
- <!--Loads and executes the external JavaScript file named script.js.-->
+  </div>
+
+  </div> <!-- closes game-container -->
+
+ <!-- Loads and executes the external JavaScript files -->
     <script src="sprite.js"></script>
     <script src="script.js"></script>
    </body>
