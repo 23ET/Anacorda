@@ -52,7 +52,7 @@ const STEPS = 16;   // How many steps do we want
 
 const tracks = [
   { name: "kick",    buffer: null, active : true, pattern: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0] },
-  { name: "highHat", buffer: null, active : false, pattern: [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1] },
+  { name: "highHat", buffer: null, active : false, pattern: [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1] },
   { name: "snare",   buffer: null, active : false, pattern: [0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0] }
 ];
 

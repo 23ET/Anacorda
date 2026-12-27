@@ -973,6 +973,7 @@ function difficultyLabelFor(modeName, difficulty, levelIndex = selectedLevelInde
 function startGame(modeName, difficulty = "amateur", levelIndex = 0) {
   currentDifficulty = difficulty;
   selectedLevelIndex = levelIndex;
+  gameAudio.start();
 
   modeMenu.classList.add("hidden");
   difficultyMenu.classList.add("hidden");
@@ -1067,6 +1068,7 @@ function hideGameUi() {
 // Ends the game: stops the snake, dims the board and shows the game over screen
 function endGame(reason) {
   isGameOver = true;
+  gameAudio.stop();
   stopGameLoop();
   dimBoard();
 
@@ -1079,6 +1081,7 @@ function endGame(reason) {
 // All the notes of the level are collected: unlock the next level and show the screen
 function completeLevel() {
   isGameOver = true;
+  gameAudio.stop();
   stopGameLoop();
   dimBoard();
 
@@ -1102,6 +1105,7 @@ function completeLevel() {
 // PLAY AGAIN: same mode and same level, starts again from the countdown
 btnPlayAgain.addEventListener("click", (e) => {
   e.stopPropagation();
+  gameAudio.start();
   hideGameUi();
   staticHeader.classList.add("hidden");        // hidden during the countdown, like in a normal start
   startCountdown(
@@ -1356,6 +1360,7 @@ function drawPitchFoods(ctx) {
    Returns 'correct' or 'wrong' so updateAndDraw() knows whether the snake grows or shrinks. */
 function eatPitchFood(index) {
   const eaten = pitchFoods[index];
+  if (eaten.correct) gameAudio.addNextTrack();
 
   // PRACTICE MODE: the note is added to the song with the current rhythm. Always grows, never penalized.
   if (freeMode) {
