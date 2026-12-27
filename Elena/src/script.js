@@ -1035,6 +1035,7 @@ let currentModeName = "";     // the mode being played, needed by PLAY AGAIN
 
 // Stops the snake
 function stopGameLoop() {
+   clearSequencerLight();   // >>> switch off the lit column when the game stops
   if (gameLoopId) {
     clearInterval(gameLoopId);
     gameLoopId = null;
@@ -1062,6 +1063,9 @@ function hideGameUi() {
   scoreContainer.classList.add("hidden");
   levelInfo.classList.add("hidden");
   if (noteProgress) noteProgress.classList.add("hidden");
+  
+  const seqBox = document.getElementById("sequencer");
+  if (seqBox) seqBox.classList.add("hidden");
 }
 
 // Ends the game: stops the snake, dims the board and shows the game over screen
@@ -1477,6 +1481,9 @@ function initGame(modeName = PLAY_MODE_NAME) {
   levelInfo.classList.remove("hidden");
   scoreContainer.classList.remove("hidden");
 
+  const seqBox = document.getElementById("sequencer");
+  if (seqBox) seqBox.classList.remove("hidden");
+
   setScore(0);
 
   // Reset the end-of-game state for the new game
@@ -1495,7 +1502,8 @@ function initGame(modeName = PLAY_MODE_NAME) {
 
   // Every new game starts at the quarter-note speed (otherwise it would keep the old speed)
   currentInterval = START_INTERVAL;
-
+  resetSequencerPlayhead();   // the sequencer starts again from the first step
+  
   pitchFoods = [];
   food = null;
   placeFood();            // the rhythm note (changes the speed and the duration of the next notes)
@@ -1508,7 +1516,8 @@ function initGame(modeName = PLAY_MODE_NAME) {
 // Main game loop: updates snake coordinates and redraws the canvas
 function updateAndDraw() {
   if (isGameOver) return;   // safety: a late timer tick after the game ended does nothing
-
+  advanceSequencer();       // the sequencer moves one step on the SAME tick as the snake
+  
   const ctx = canvas.getContext("2d");
   direction = nextDirection;
 
@@ -1629,3 +1638,104 @@ Promise.all([
   animateTitle();
   setupFirstClick();
 });
+
+// ==========================================
+// 11. DRUM SEQUENCER (draft, no sound yet)
+// One row for each percussion instrument, 16 steps per row.
+// Dash = empty step, X = a hit is placed there (click to switch).
+// ==========================================
+const DRUM_STEPS = 16;
+
+const DRUM_TRACKS = [
+  { id: "kick",      label: "KICK" },
+  { id: "snare",     label: "SNARE" },
+  { id: "closedHat", label: "CL HAT" },
+  { id: "openHat",   label: "OP HAT" },
+  { id: "tom1",      label: "TOM 1" },
+  { id: "tom2",      label: "TOM 2" },
+  { id: "woods",     label: "WOODS" },
+  { id: "clap",      label: "CLAP" },
+  { id: "rimshot",   label: "RIMSHOT" },
+  { id: "ride",      label: "RIDE" }
+];
+
+// The pattern: drumPattern.kick[0] is true if the kick plays on the first step, and so on.
+// LATER: the sounds will read this object (one beat of the clock = one step).
+const drumPattern = {};
+DRUM_TRACKS.forEach((t) => { drumPattern[t.id] = new Array(DRUM_STEPS).fill(false); });
+
+// Example like in the sketch: an X every 4 steps on the kick (delete this line to start empty)
+[3, 7, 11, 15].forEach((i) => { drumPattern.kick[i] = true; });
+
+// Builds the rows with their 16 buttons
+function buildSequencer() {
+  const box = document.getElementById("sequencer");
+  if (!box) return;
+  box.innerHTML = "";
+
+  // A click inside the sequencer must not count as "the first click" that starts the game
+  box.addEventListener("click", (e) => e.stopPropagation());
+
+  DRUM_TRACKS.forEach((track) => {
+    const row = document.createElement("div");
+    row.className = "seq-row";
+
+    const label = document.createElement("span");
+    label.className = "seq-label";
+    label.textContent = track.label;
+    row.appendChild(label);
+
+    for (let i = 0; i < DRUM_STEPS; i++) {
+      const step = document.createElement("button");
+      step.className = "seq-step" + (i % 4 === 0 && i > 0 ? " seq-group" : "") +
+                       (drumPattern[track.id][i] ? " on" : "");
+      step.dataset.step = i;   // >>> ADDED (sync): the column number, used to light the playing column
+      step.title = `${track.label} - step ${i + 1}`;
+      step.addEventListener("click", () => {
+        drumPattern[track.id][i] = !drumPattern[track.id][i];
+        step.classList.toggle("on", drumPattern[track.id][i]);
+      });
+      row.appendChild(step);
+    }
+    box.appendChild(row);
+  });
+}
+
+buildSequencer();
+
+// ----- SYNC WITH THE SNAKE -----
+// The sequencer has NO timer of its own: it moves one step every time the snake moves
+// (advanceSequencer is called at the start of updateAndDraw). So:
+//   - snake and sequencer are always exactly in time with each other
+//   - when a rhythm note changes the snake speed (setSpeedForNote), the lights change speed too
+//   - later the song will set BEAT_INTERVAL (60000 / BPM), and everything follows the song
+let sequencerStep = -1;     // column that is lit now (-1 = none)
+
+// Lights column "step" and switches off the previous one
+function lightSequencerColumn(step) {
+  document.querySelectorAll("#sequencer .seq-step.playing")
+    .forEach((el) => el.classList.remove("playing"));
+  if (step < 0) return;
+  document.querySelectorAll(`#sequencer .seq-step[data-step="${step}"]`)
+    .forEach((el) => el.classList.add("playing"));
+}
+
+// One step forward (16 steps, then it starts again from the first)
+function advanceSequencer() {
+  sequencerStep = (sequencerStep + 1) % DRUM_STEPS;
+  lightSequencerColumn(sequencerStep);
+
+  // LATER (sounds): here play every instrument that has an X in this column, for example
+  //   DRUM_TRACKS.forEach((t) => { if (drumPattern[t.id][sequencerStep]) playDrumSound(t.id); });
+}
+
+// New game: next step will be the first one
+function resetSequencerPlayhead() {
+  sequencerStep = -1;
+  lightSequencerColumn(-1);
+}
+
+// Game stopped (game over / level complete): no column stays lit
+function clearSequencerLight() {
+  lightSequencerColumn(-1);
+}

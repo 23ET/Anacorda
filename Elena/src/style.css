@@ -494,3 +494,90 @@ canvas {
   transform: translateX(-50%);
   gap: 12px;
 }
+
+/* ==========================================
+   9. DRUM SEQUENCER (draft)
+   Paste this at the END of style.css
+   ========================================== */
+
+/* Attached to the LEFT edge of the game box (.game-container is position: relative),
+   so it stays outside the box and centred vertically.
+   To put it on the RIGHT: use  left: 100%  and  margin-left  instead of right / margin-right. */
+.sequencer {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 5;
+  cursor: default;
+  user-select: none;
+}
+
+.seq-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.seq-label {
+  width: 52px;
+  margin-right: 4px;
+  text-align: right;
+  font-family: 'GamePaused', monospace;
+  font-size: 11px;
+  color: #aaa;
+  white-space: nowrap;
+}
+
+/* One step: a small dash "-" when empty... */
+.seq-step {
+  position: relative;
+  width: 12px;
+  height: 14px;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.seq-step::before,
+.seq-step::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  background: #666;
+  transform: translate(-50%, -50%);
+}
+.seq-step::before { width: 8px; }          /* the dash */
+.seq-step::after  { width: 0; }            /* second line of the X (only used when "on") */
+.seq-step:hover::before { background: yellow; }
+
+/* a bit more space every 4 steps (one beat) */
+.seq-group { margin-left: 4px; }
+
+/* ...or an X when a sound is placed there */
+.seq-step.on::before,
+.seq-step.on::after {
+  width: 14px;
+  background: yellow;
+  box-shadow: 0 0 6px rgba(255, 255, 0, 0.6);
+}
+.seq-step.on::before { transform: translate(-50%, -50%) rotate(45deg); }
+.seq-step.on::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+
+/* The column that is playing right now (it moves together with the snake) */
+.seq-step.playing {
+  background: rgba(255, 255, 0, 0.22);
+  border-radius: 3px;
+}
+.seq-step.playing::before { background: #fff; }
+.seq-step.on.playing::before,
+.seq-step.on.playing::after {
+  background: #fff;
+  box-shadow: 0 0 10px #fff, 0 0 16px yellow;
+}
