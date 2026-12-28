@@ -21,49 +21,34 @@ async function loadSound(url) {
 }
 
 // Lets you play a decoded file at a specific point in time
-function playSoundAt(buffer, time) {
+function playSoundAt(buffer, time, volume = 1) {
   const src = audioCtx.createBufferSource();      // Each time we want to play something we create a Buffer (it is like we record the sound in a Tape)
+  const gain = audioCtx.createGain();     // gain object
   src.buffer = buffer;    // here we record the sound in the tape
-  src.connect(audioCtx.destination);   // we conect this tape to the speakers (we conect the tape and the speakers with a cable)
+  gain.gain.value = volume; // we give the atribute gain of the gain object the desired value
+  src.connect(gain);  // we connect the source (tape) to a gain object
+  gain.connect(audioCtx.destination);   // we conect the gain object to the speakers (we conect the tape and the speakers with a cable)
   src.start(time);    // function .start() is the actual function that starts the playing !!It's not same function as start(), this one is native to the BufferSource object!!
 }
 
-// We load the sounds ONE TIME. We don't have to load it each time we play it
-let rhythmPromise = null;   // promesa de la carga de audios
+let song = LOOPS.default;   // We take the default object in LOOPS (there can be different loops depending on the level)
+const eatenNotes = new Set();   // already eaten good notes
+const buffers = {};   // We  load the already loaded sounds and their name in this dictionary
 
-function loadRhythm() {
-  rhythmPromise = Promise.all([
-    loadSound("audio/kick1.wav"),
-    loadSound("audio/high_hat.wav"),
-    loadSound("audio/snare1.wav")
-  ]).then(([kick, hat, snare]) => {
-    tracks[0].buffer = kick;
-    tracks[1].buffer = hat;
-    tracks[2].buffer = snare;
-  });
+
+// In this function we go through the SOUNDS object (created in song.js) and load it using the argument "sound" which contains the url of each sound
+function loadSounds() {
+  for (const [name, url] of Object.entries(SOUNDS)) { // Object.entries trasnforms the dictionary data  kick : <sound>  to a tuple format [["kick", "audio/kick1.wav"], ["highHat", …], …]
+    loadSound(url)  // loads the sounds and returns a playable file
+      .then((buffer) => { buffers[name] = buffer; })  // When the loading beggins, we receive a promise object and when the loading is completed we put the returned playable file in the variable buffer.
+       //  This variable is then inserted into the dictionary
+      .catch(console.error);
+  }
 }
 
+// 2. Time and Step variables
 
-// 2. Patterns
-
-const STEPS = 16;   // How many steps do we want
-
-// One list for each sound, this way we can play multiple sounds at the same time easily
-
-const tracks = [
-  { name: "kick",    buffer: null, active : true, pattern: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0] },
-  { name: "highHat", buffer: null, active : false, pattern: [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1] },
-  { name: "snare",   buffer: null, active : false, pattern: [0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0] }
-];
-
-//see why we 
-
-
-// 3. Time and Step variables
-
-let bpm = 70;
 let isPlaying = false;  //indicates if sounds are playing or not
-let rhythmReady = false; //to know if the sounds are loaded properly
 
 let currentStep = 0;      // indicates the next step to be played. A step refers to the rythmic pattern (in this case each step represents a sixtinth note)
 let nextNoteTime = 0.0;   // Time Stamp associated with the currentStep (when are we playing the next step? -> at nextNoteTime)
@@ -76,22 +61,33 @@ const scheduleAheadTime = 0.1; // The code programs sounds to be played at a fut
                                // This is complex, look at the part 4 to understand better
 
 
-// 4. Time logic 
+// 3. Time logic 
 
 // This function updates the values of nextNoteTime and currentStep. We call it when we have programed a step, so we can start to prepare for the next one
 function nextStep() {
-  const secondsPerBeat = 60.0 / bpm;
+  const secondsPerBeat = 60.0 / song.bpm;
   const secondsPerStep = secondsPerBeat / 4;   // seconds per sixtinth notes (0.125 s for 60bpm)
 
   nextNoteTime += secondsPerStep;              // we add 0.125 secs
-  currentStep = (currentStep + 1) % STEPS;     // vwe add one step and when we reach 16, it goes back to zero
+  currentStep = (currentStep + 1) % song.steps;     // we add one step and when we reach 16, it goes back to zero
 }
 
 // We play it when we are at least 100 ms away from the next step
-function scheduleStep(stepIndex, time) {  
-  for (const track of tracks) { // we check which note(s) to play (we have in this case two tracks, note1 and note2) 
-    if (track.active && track.buffer && track.pattern[stepIndex] === 1) {   // If there is a 1 in track[currentStep] ([stepIndex]) in a track we play it at nextNoteTime (time). We also verify that the sounds have been loaded and that the track is active
-      playSoundAt(track.buffer, time);  // function already explained that plays a sound at a certain time 
+function scheduleStep(stepIndex, time) {  // stepIndex is currentStep and time is nextNoteTime
+  const stepDuration = 60 / song.bpm / 4;
+
+  for (const track of song.tracks) {    // We go through every track (sound)
+    if (!track.active) continue;                    // If not active (argument of the object SONG) go to the next track
+    const localStep = stepIndex % track.length;     // Each track can have diff lengths!!! If it has reached it's end, it goes back to 0
+
+    for (const note of track.notes) {     // We go through every note (actually it's a position array) of this track
+      // batería: 4  
+      const [position, sound] = Array.isArray(note) ? note : [note, track.name];   // Weird line. It means -> it checks if the format of the track is [position] or [position, note] *see song.js   [position, sound] is not an array, it's just a way of giving values to two variables at once
+      //depending on the format it adds note or [note, track.name] // DESTINATION OF THE RESULT (const [position, sound]) = CONDITION CHECKS IF IT'S AN ARRAY (Array.isArray(note)) ? IF TRUE RETURN (note) : ELSE RETURN ([note, track.name]);
+      if (Math.floor(position) !== localStep || !buffers[sound]) continue;  // position can be a floating number. We check if there is a note in this track in this current step and if the track has been loaded 
+      if (track.onlyEaten && !eatenNotes.has(sound)) continue;
+      let offset = position - localStep;            // if the position has decimals it checks this decimal (for ex if pos = 4.1 -> offset = 4.1 - 4 = 0.1)    
+      playSoundAt(buffers[sound], time + offset * stepDuration, track.volume);   // We play the sound at time (nextNoteTime + offset * stepDuration) the offset is relative to the stepDuration. We pass the volume value defined in song.js
     }
   }
 }
@@ -106,7 +102,7 @@ function scheduler() {
 }
 
 
-// 5. startLoop(), stopLoop() functions
+// 4. startLoop(), stopLoop() functions
 
 function startLoop() {
   if (isPlaying) return; //sew if we are in "playing state". This is decided by the user if he presses a button
@@ -144,17 +140,41 @@ button_1.addEventListener("click", async () => {
 // Not so important note: in the start() function it's important to reinitialise the variables because the clock is actually still runing when we press stop. If we didn't all the sounds that we missed would be played at the same time 
 */
 
-loadRhythm();   // loading the sounds
+loadSounds();   // loading the sounds
 
-const gameAudio = {   // Audio object with two functions start and stop
-  start() { 
-    audioCtx.resume();    // restarts the context -> the internal clock starts running
-    tracks.forEach((track, i) => { track.active = (i === 0); });  // if i == 0 only activates the first position (kick) at the beggining of the game. The other elements activate when you eat a note  
-    startLoop();  // isPlaying = true ; Restarts the pattern
+const gameAudio = {
+  start(levelIndex = 0) {
+    stopLoop();
+    song = LOOPS[levelIndex + 1] ?? LOOPS.default;   // We take the wanted loop object (if level 1, levelIndex = 0). If it doesn't exist we use the default
+    audioCtx.resume();  // start the context
+    song.tracks.forEach((track, i) => { track.active = (i === 0 || track.onlyEaten === true); });
+    eatenNotes.clear();
+    startLoop();
   },
-  stop: stopLoop,   // We reasign the function stopLoop to the function stop (just changes the name)
+  stop: stopLoop, // rename the stopLoop function as stop
+
+  // Acción 1: añade un elemento al loop
   addNextTrack() {
-    const next = tracks.find((track) => !track.active);   // Checks the next not activated track and puts the dictionary element (with all variables) into a variable for ex: highhat
-    if (next) next.active = true;   // activates the next drum instrument (in the same order as in the dictionary)
+    const next = song.tracks.find((track) => !track.active);   // We check the first track that is not active
+    if (next) next.active = true; // and activate it
+  },
+
+  // Acción 2: toca una nota una vez
+
+  playNote(label) {   //label is the name of the eaten note
+    // nameToPc returns the number of the note (Do -> 0, Re = 2, Re# = 3)
+    // SHARP_NAMES is a list of all the notes with sharps (no flats). We take the number of the note and read the equivalent in SHARP_NOTES
+    // We add the 4 cause we want the notes un that octave  
+    const sound = SHARP_NAMES[nameToPc(label)] + "4";   // "Bb" -> "A#4"
+    if (buffers[sound]) playSoundAt(buffers[sound], audioCtx.currentTime, song.noteVolume);  
+  },    //  if buffers[sound] existes we play the note instantly 
+
+  // Lo que ocurre al comer
+  eatNote(label, isGood) {
+   gameAudio.playNote(label);                               // when you eat a note it plays instantly
+    if (isGood) {
+      eatenNotes.add(SHARP_NAMES[nameToPc(label)] + "4");    // We add the note to the eatenNotes list in its 4th octave sharp version (in case it's a bemol we change it to sharp)
+      gameAudio.addNextTrack();                              // We add a drum element for every eaten note
+    }
   }
 };

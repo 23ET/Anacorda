@@ -568,6 +568,7 @@ function nameToPc(name) {
    - kind 'scale' needs root + type (see SCALES); kind 'chord' needs symbol (see CHORDS).
    To change a level, edit its line. To add one, add a line (the grid adapts). */
 const LEVELS = [
+  { label: 'E minor',    kind: 'scale', root: 'E', type: 'minor' },
   { label: 'C major',    kind: 'scale', root: 'C', type: 'major' },
   { label: 'A min pent', kind: 'scale', root: 'A', type: 'minorPentatonic' },
   { label: 'C',          kind: 'chord', symbol: 'C' },
@@ -973,7 +974,7 @@ function difficultyLabelFor(modeName, difficulty, levelIndex = selectedLevelInde
 function startGame(modeName, difficulty = "amateur", levelIndex = 0) {
   currentDifficulty = difficulty;
   selectedLevelIndex = levelIndex;
-  gameAudio.start();
+  gameAudio.start(levelIndex);
 
   modeMenu.classList.add("hidden");
   difficultyMenu.classList.add("hidden");
@@ -1105,7 +1106,7 @@ function completeLevel() {
 // PLAY AGAIN: same mode and same level, starts again from the countdown
 btnPlayAgain.addEventListener("click", (e) => {
   e.stopPropagation();
-  gameAudio.start();
+  gameAudio.start(selectedLevelIndex);
   hideGameUi();
   staticHeader.classList.add("hidden");        // hidden during the countdown, like in a normal start
   startCountdown(
@@ -1360,7 +1361,7 @@ function drawPitchFoods(ctx) {
    Returns 'correct' or 'wrong' so updateAndDraw() knows whether the snake grows or shrinks. */
 function eatPitchFood(index) {
   const eaten = pitchFoods[index];
-  if (eaten.correct) gameAudio.addNextTrack();
+  gameAudio.eatNote(eaten.label, eaten.correct);
 
   // PRACTICE MODE: the note is added to the song with the current rhythm. Always grows, never penalized.
   if (freeMode) {
