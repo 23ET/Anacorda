@@ -6,19 +6,34 @@ const staticHeader = document.getElementById("staticHeader"); // fixed header sh
 const canvas = document.getElementById("snakeBoard"); // game area
 const scoreContainer = document.getElementById("scoreContainer");
 
+// Names of the two modes (used everywhere, so they are written only once here)
+const PLAY_MODE_NAME = "Play Mode";         // 10 levels, scales and chords
+const PRACTICE_MODE_NAME = "Practice Mode"; // still to be defined (for now: free composition)
+
 // Menu screens
 const mainMenu = document.getElementById("mainMenu");
 const modeMenu = document.getElementById("modeMenu");
+const difficultyMenu = document.getElementById("difficultyMenu");
+const levelMenu = document.getElementById("levelMenu");
+const levelGrid = document.getElementById("levelGrid");
+const levelMenuTitle = document.getElementById("levelMenuTitle");
 
 // Main menu buttons
 const btnStart = document.getElementById("btnStart");
 const btnHighScore = document.getElementById("btnHighScore");
 
 // Mode menu buttons and back button
-const btnScale = document.getElementById("btnScale");
-const btnHarmony = document.getElementById("btnHarmony");
-const btnFree = document.getElementById("btnFree");
+const btnPlay = document.getElementById("btnPlay");
+const btnPractice = document.getElementById("btnPractice");
 const btnBack = document.getElementById("btnBack");
+
+// Difficulty menu buttons
+const btnAmateur = document.getElementById("btnAmateur");
+const btnExpert = document.getElementById("btnExpert");
+const btnDifficultyBack = document.getElementById("btnDifficultyBack");
+
+// Level menu back button
+const btnLevelBack = document.getElementById("btnLevelBack");
 
 // screen with arrows
 const controlsScreen = document.getElementById("controlsScreen");
@@ -28,6 +43,21 @@ const levelInfo = document.getElementById("levelInfo");
 const levelVal = document.getElementById("levelVal");
 const levelKey = document.getElementById("levelKey");
 const scoreVal = document.getElementById("scoreVal");
+
+// Level complete screen
+const levelCompleteScreen = document.getElementById("levelCompleteScreen");
+const levelCompleteReason = document.getElementById("levelCompleteReason");
+const levelCompleteStats = document.getElementById("levelCompleteStats");
+const btnNextLevel = document.getElementById("btnNextLevel");
+const btnLevelCompleteLevels = document.getElementById("btnLevelCompleteLevels");
+
+// Game over screen
+const gameOverScreen = document.getElementById("gameOverScreen");
+const gameOverReason = document.getElementById("gameOverReason");
+const gameOverStats = document.getElementById("gameOverStats");
+const btnPlayAgain = document.getElementById("btnPlayAgain");
+const btnGameOverMenu = document.getElementById("btnGameOverMenu");
+const btnGameOverLevels = document.getElementById("btnGameOverLevels");
 
 // ==========================================
 // 2. LOADING THE SNAKE IMAGES (resilient version)
@@ -391,7 +421,7 @@ const NOTE_IMAGES = {};
 function loadEmbeddedNote(name) {
   // typeof check: if sprite.js is missing or not loaded before this file, we do not crash
   if (typeof EMBEDDED_NOTES === 'undefined' || !EMBEDDED_NOTES[name]) {
-    console.warn(`${name}: no base64 picture in sprite.js (EMBEDDED_FOOD.${name})`);
+    console.warn(`${name}: no base64 picture in sprite.js (EMBEDDED_NOTES.${name})`);
     return;
   }
   const img = new Image();
@@ -530,6 +560,58 @@ function nameToPc(name) {
 }
 
 // ==========================================
+// 2D. THE 10 LEVELS OF PLAY MODE AND THE PROGRESS
+// ==========================================
+
+/* The 10 levels, from the easiest to the hardest.
+   - label: text shown in the header ("LVL 1 : C major")
+   - kind 'scale' needs root + type (see SCALES); kind 'chord' needs symbol (see CHORDS).
+   To change a level, edit its line. To add one, add a line (the grid adapts). */
+const LEVELS = [
+  { label: 'C major',    kind: 'scale', root: 'C', type: 'major' },
+  { label: 'A min pent', kind: 'scale', root: 'A', type: 'minorPentatonic' },
+  { label: 'C',          kind: 'chord', symbol: 'C' },
+  { label: 'G minor',    kind: 'scale', root: 'G', type: 'minor' },
+  { label: 'Gm',         kind: 'chord', symbol: 'Gm' },
+  { label: 'D dorian',   kind: 'scale', root: 'D', type: 'dorian' },
+  { label: 'G7',         kind: 'chord', symbol: 'G7' },
+  { label: 'F major',    kind: 'scale', root: 'F', type: 'major' },
+  { label: 'Fmaj7',      kind: 'chord', symbol: 'Fmaj7' },
+  { label: 'Dm7',        kind: 'chord', symbol: 'Dm7' }
+];
+
+/* true  -> a level opens only after you complete the previous one (Level 1 is always open)
+   false -> every level is open from the start (handy while you are testing) */
+const LOCK_LEVELS = true;
+
+/* How many levels are open, one number for each difficulty. Amateur and Expert are separate.
+   It is saved in the browser (localStorage), so it is still there when you reload the page. */
+const unlockedLevels = { amateur: 1, expert: 1 };
+
+function loadProgress() {
+  try {
+    Object.keys(unlockedLevels).forEach((d) => {
+      const v = parseInt(localStorage.getItem(`anachorda_unlocked_${d}`), 10);
+      if (v >= 1) unlockedLevels[d] = Math.min(v, LEVELS.length);
+    });
+  } catch (e) {
+    /* localStorage not available (private mode, sandbox): the progress lasts until reload */
+  }
+}
+
+function saveProgress() {
+  try {
+    Object.keys(unlockedLevels).forEach((d) =>
+      localStorage.setItem(`anachorda_unlocked_${d}`, String(unlockedLevels[d]))
+    );
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+loadProgress();
+
+// ==========================================
 // 3. STATE AND MOTION VARIABLES
 // ==========================================
 let posX = 0; // current horizontal position of the title
@@ -568,12 +650,13 @@ function drawFood(ctx) {
     return;
   }
 
-   ctx.save();
+  ctx.save();
   ctx.imageSmoothingEnabled = true;       // smooth downscale: thin details (flags, stems) survive
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, x, y, GRID_SIZE, GRID_SIZE);   // one full cell
   ctx.restore();
 }
+
 // ==========================================
 // 4. INITIAL CENTERING OF THE TITLE ON THE CANVAS
 // ==========================================
@@ -659,8 +742,17 @@ function setupFirstClick() {
 }
 
 // ==========================================
-// 7. MENU BUTTONS AND TRANSITIONS
+// 7. MENUS: MODE -> DIFFICULTY -> LEVELS
 // ==========================================
+
+/* The path of the player:
+   1) main menu  ->  2) Play Mode / Practice Mode  ->  3) Amateur / Expert
+   ->  4) (Play Mode only) the grid of the 10 levels  ->  5) the game */
+let pendingMode = "";                // mode chosen, while the player picks the difficulty
+let currentDifficulty = "amateur";   // "amateur" or "expert"
+let selectedLevelIndex = 0;          // level being played (0 = Level 1)
+let controlsSeen = false;            // the arrows screen is shown only the first time
+
 btnStart.addEventListener("click", (e) => {
   e.stopPropagation();
   mainMenu.classList.add("hidden");
@@ -678,19 +770,109 @@ btnBack.addEventListener("click", (e) => {
   mainMenu.classList.remove("hidden");
 });
 
-btnScale.addEventListener("click", (e) => {
+// Both modes ask for the difficulty first
+function openDifficultyMenu(modeName) {
+  pendingMode = modeName;
+  modeMenu.classList.add("hidden");
+  difficultyMenu.classList.remove("hidden");
+}
+
+btnPlay.addEventListener("click", (e) => {
   e.stopPropagation();
-  startGame("Scale Mode");
+  openDifficultyMenu(PLAY_MODE_NAME);
 });
 
-btnHarmony.addEventListener("click", (e) => {
+btnPractice.addEventListener("click", (e) => {
   e.stopPropagation();
-  startGame("Harmony Mode");
+  openDifficultyMenu(PRACTICE_MODE_NAME);
 });
 
-btnFree.addEventListener("click", (e) => {
+// The difficulty is chosen: Play Mode goes to the levels, Practice Mode starts right away
+function chooseDifficulty(difficulty) {
+  currentDifficulty = difficulty;
+  difficultyMenu.classList.add("hidden");
+
+  if (pendingMode === PLAY_MODE_NAME) openLevelMenu();
+  else startGame(PRACTICE_MODE_NAME, difficulty);
+}
+
+btnAmateur.addEventListener("click", (e) => {
   e.stopPropagation();
-  startGame("Free Mode");
+  chooseDifficulty("amateur");
+});
+
+btnExpert.addEventListener("click", (e) => {
+  e.stopPropagation();
+  chooseDifficulty("expert");
+});
+
+// "← Back": return to the mode menu
+btnDifficultyBack.addEventListener("click", (e) => {
+  e.stopPropagation();
+  difficultyMenu.classList.add("hidden");
+  modeMenu.classList.remove("hidden");
+});
+
+// ----- The grid of the levels -----
+
+// Closed padlock picture (frame 0000 of the GOLD pack). If on GitHub the file is in another folder, change it here.
+const LOCK_IMAGE_GITHUB =
+  "https://raw.githubusercontent.com/23ET/Anacorda/main/GOLD/Sprites/Sturdy%20Padlock%20-%20GOLD%20-%200000.png";
+// Use the base64 picture from sprite.js (EMBEDDED_PADLOCK) first; if it is missing or empty, use GitHub
+const LOCK_IMAGE_SRC =
+  (typeof EMBEDDED_PADLOCK !== "undefined" && EMBEDDED_PADLOCK.padlock_close) || LOCK_IMAGE_GITHUB;
+
+// Is this level open? (index 0 = Level 1)
+function isLevelOpen(index) {
+  return !LOCK_LEVELS || index < unlockedLevels[currentDifficulty];
+}
+
+// Builds the buttons of the grid again (it is called every time the screen opens, so it is always up to date)
+function openLevelMenu() {
+  levelMenuTitle.textContent = `${PLAY_MODE_NAME.toUpperCase()} - ${currentDifficulty.toUpperCase()}`;
+  levelGrid.innerHTML = "";
+
+  LEVELS.forEach((lvl, i) => {
+    const btn = document.createElement("button");
+    const open = isLevelOpen(i);
+    const done = LOCK_LEVELS && i < unlockedLevels[currentDifficulty] - 1;   // already completed
+
+    btn.className = "level-btn" + (open ? "" : " locked") + (done ? " done" : "");
+    if (open) {
+      // Unlocked: only the text "LVL n" (no padlock)
+      btn.textContent = `LVL ${i + 1}`;
+    } else {
+      // Locked: closed padlock picture with "LVL n" written under it
+      const img = document.createElement("img");
+      img.className = "level-lock-img";
+      img.alt = "";
+      img.src = LOCK_IMAGE_SRC;
+      img.onerror = () => { img.replaceWith(document.createTextNode("🔒")); };
+      const label = document.createElement("span");
+      label.className = "level-lock-label";
+      label.textContent = `LVL ${i + 1}`;
+      btn.append(img, label);
+    }
+    btn.title = open ? `Level ${i + 1}: ${lvl.label}` : `Level ${i + 1}: locked`;
+    btn.disabled = !open;
+
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!isLevelOpen(i)) return;
+      startGame(PLAY_MODE_NAME, currentDifficulty, i);
+    });
+
+    levelGrid.appendChild(btn);
+  });
+
+  levelMenu.classList.remove("hidden");
+}
+
+// "← Back": return to the difficulty menu
+btnLevelBack.addEventListener("click", (e) => {
+  e.stopPropagation();
+  levelMenu.classList.add("hidden");
+  difficultyMenu.classList.remove("hidden");
 });
 
 // ==========================================
@@ -701,12 +883,11 @@ const STEP_DURATION = 1000; // milliseconds per step
 const CONTROLS_DURATION = 4000; // how long the arrows remain visible
 
 const MODE_COLORS = {
-  "Scale Mode": "#39FF14",
-  "Harmony Mode": "#ff0055",
-  "Free Mode": "#ffffff"
+  [PLAY_MODE_NAME]: "#39FF14",
+  [PRACTICE_MODE_NAME]: "#ffffff"
 };
 
-function startCountdown(modeName, onFinish) {
+function startCountdown(modeName, onFinish, difficultyLabel = "")  {
   const ctx = canvas.getContext("2d");
   let stepIndex = 0;
   let stepStart = null;
@@ -733,6 +914,12 @@ function startCountdown(modeName, onFinish) {
     ctx.fillStyle = modeColor;
     ctx.font = "22px GamePaused, monospace";
     ctx.fillText(modeName.toUpperCase(), canvas.width / 2, 95);
+
+    // Level and difficulty under the mode name, in the same color (Play Mode only)
+    if (difficultyLabel) {
+      ctx.font = "16px GamePaused, monospace";
+      ctx.fillText(difficultyLabel, canvas.width / 2, 125);
+    }
 
     const text = COUNTDOWN_STEPS[stepIndex];
     const fontSize = 120 - 40 * progress;
@@ -773,15 +960,43 @@ function setScore(newScore) {
   scoreVal.textContent = score;
 }
 
-// Called when the player picks a game mode
-function startGame(modeName) {
+// Text under the mode name in the countdown: "LEVEL 3 - AMATEUR" (empty in Practice Mode)
+function difficultyLabelFor(modeName, difficulty, levelIndex = selectedLevelIndex) {
+  if (modeName === PRACTICE_MODE_NAME) return "";
+  return `LEVEL ${levelIndex + 1} - ${difficulty.toUpperCase()}`;
+}
+
+/* Starts a game: (optional) arrows screen, then countdown, then initGame().
+   - modeName: PLAY_MODE_NAME or PRACTICE_MODE_NAME
+   - difficulty: "amateur" or "expert"
+   - levelIndex: which level to play (0 = Level 1), used by Play Mode */
+function startGame(modeName, difficulty = "amateur", levelIndex = 0) {
+  currentDifficulty = difficulty;
+  selectedLevelIndex = levelIndex;
+
   modeMenu.classList.add("hidden");
+  difficultyMenu.classList.add("hidden");
+  levelMenu.classList.add("hidden");
   staticHeader.classList.add("hidden");
+
+  const begin = () =>
+    startCountdown(
+      modeName,
+      () => initGame(modeName),
+      difficultyLabelFor(modeName, difficulty, levelIndex)
+    );
+
+  // The arrows screen is shown only the first time, it would be boring at every level
+  if (controlsSeen) {
+    begin();
+    return;
+  }
+  controlsSeen = true;
   controlsScreen.classList.remove("hidden");
 
   setTimeout(() => {
     controlsScreen.classList.add("hidden");
-    startCountdown(modeName, () => initGame(modeName));
+    begin();
   }, CONTROLS_DURATION);
 }
 
@@ -790,7 +1005,7 @@ function startGame(modeName) {
 // ==========================================
 const GRID_SIZE = 20;   // each grid cell is 20x20px
 
-// Grid size is now calculated from the canvas size in the HTML
+// Grid size is calculated from the canvas size in the HTML
 const COLS = Math.floor(canvas.width / GRID_SIZE);    // number of columns (600 / 20 = 30)
 const ROWS = Math.floor(canvas.height / GRID_SIZE);   // number of rows    (580 / 20 = 29)
 
@@ -799,22 +1014,149 @@ const TOP_RESERVED = 140;      // px used by the header and the level line
 const BOTTOM_RESERVED = 60;    // px used by the score box
 
 // First and last rows where the snake is allowed to move
-const MIN_ROW = Math.ceil(TOP_RESERVED / GRID_SIZE);                  // 5
-const MAX_ROW = ROWS - 1 - Math.ceil(BOTTOM_RESERVED / GRID_SIZE);    // 26 with a 600px canvas
+const MIN_ROW = Math.ceil(TOP_RESERVED / GRID_SIZE);                  // 7
+const MAX_ROW = ROWS - 1 - Math.ceil(BOTTOM_RESERVED / GRID_SIZE);    // 25 with a 580px canvas
 
 let snake = [];
 let direction = { x: 1, y: 0 };
 let nextDirection = { x: 1, y: 0 };
 let gameLoopId = null;
 
+// Header line under "LVL x" (element added in index.html)
+const noteProgress = document.getElementById('noteProgress');
+
+// ----- GAME OVER AND LEVEL COMPLETE -----
+
+const MAX_WRONG_STREAK = 3;   // wrong notes in a row that end the game (Play Mode only)
+let wrongStreak = 0;          // wrong notes eaten in a row right now
+let isGameOver = false;       // true from the moment a game ends until a new game starts
+let levelJustCompleted = false; // set when the last note of the level is eaten
+let currentModeName = "";     // the mode being played, needed by PLAY AGAIN
+
+// Stops the snake
+function stopGameLoop() {
+   clearSequencerLight();   // >>> switch off the lit column when the game stops
+  if (gameLoopId) {
+    clearInterval(gameLoopId);
+    gameLoopId = null;
+  }
+}
+
+// Dims the last frame, so it stays visible behind the menu
+function dimBoard() {
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+// Paints the board black
+function clearBoard() {
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#111";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+// Hides everything that belongs to the play screen
+function hideGameUi() {
+  gameOverScreen.classList.add("hidden");
+  levelCompleteScreen.classList.add("hidden");
+  scoreContainer.classList.add("hidden");
+  levelInfo.classList.add("hidden");
+  if (noteProgress) noteProgress.classList.add("hidden");
+  
+  const seqBox = document.getElementById("sequencer");
+  if (seqBox) seqBox.classList.add("hidden");
+}
+
+// Ends the game: stops the snake, dims the board and shows the game over screen
+function endGame(reason) {
+  isGameOver = true;
+  stopGameLoop();
+  dimBoard();
+
+  gameOverReason.textContent = reason;
+  gameOverStats.textContent = `${freeMode ? "NOTES" : "SCORE"}: ${score}`;
+  btnGameOverLevels.classList.toggle("hidden", freeMode);   // Practice Mode has no level page
+  gameOverScreen.classList.remove("hidden");
+}
+
+// All the notes of the level are collected: unlock the next level and show the screen
+function completeLevel() {
+  isGameOver = true;
+  stopGameLoop();
+  dimBoard();
+
+  const isLast = selectedLevelIndex >= LEVELS.length - 1;
+
+  // Completing level i opens level i + 1 (the saved number is "how many levels are open")
+  const opened = Math.min(selectedLevelIndex + 2, LEVELS.length);
+  if (opened > unlockedLevels[currentDifficulty]) {
+    unlockedLevels[currentDifficulty] = opened;
+    saveProgress();
+  }
+
+  levelCompleteReason.textContent = isLast
+    ? `YOU FINISHED ALL ${LEVELS.length} LEVELS`
+    : `${LEVELS[selectedLevelIndex].label.toUpperCase()} COMPLETED`;
+  levelCompleteStats.textContent = `SCORE: ${score}`;
+  btnNextLevel.classList.toggle("hidden", isLast);   // no "next" after the last level
+  levelCompleteScreen.classList.remove("hidden");
+}
+
+// PLAY AGAIN: same mode and same level, starts again from the countdown
+btnPlayAgain.addEventListener("click", (e) => {
+  e.stopPropagation();
+  hideGameUi();
+  staticHeader.classList.add("hidden");        // hidden during the countdown, like in a normal start
+  startCountdown(
+    currentModeName,
+    () => initGame(currentModeName),
+    difficultyLabelFor(currentModeName, currentDifficulty, selectedLevelIndex)
+  );
+});
+
+// LEVELS: back to the page with the levels
+btnGameOverLevels.addEventListener("click", (e) => {
+  e.stopPropagation();
+  hideGameUi();
+  clearBoard();
+  staticHeader.classList.remove("hidden");
+  openLevelMenu();
+});
+
+// MENU: back to the main menu
+btnGameOverMenu.addEventListener("click", (e) => {
+  e.stopPropagation();
+  hideGameUi();
+  clearBoard();
+  staticHeader.classList.remove("hidden");     // the header is shown together with the menus
+  mainMenu.classList.remove("hidden");
+});
+
+// NEXT LEVEL: plays the following level of Play Mode
+btnNextLevel.addEventListener("click", (e) => {
+  e.stopPropagation();
+  hideGameUi();
+  startGame(PLAY_MODE_NAME, currentDifficulty, selectedLevelIndex + 1);
+});
+
+// LEVELS: back to the grid (the new level is now open)
+btnLevelCompleteLevels.addEventListener("click", (e) => {
+  e.stopPropagation();
+  hideGameUi();
+  clearBoard();
+  staticHeader.classList.remove("hidden");
+  openLevelMenu();
+});
+
 // ----- SPEED (set by the last note eaten) -----
 
 /* The snake makes one move every (note duration in beats) x BEAT_INTERVAL milliseconds,
    so the speeds have exactly the same ratios as the note values:
-     semicroma  (0.25 beats) ->  40 ms per move  (4x faster than a quarter note)
-     croma      (0.5 beats)  ->  80 ms per move  (2x)
-     semiminima (1 beat)     -> 160 ms per move  (reference speed)
-     minima     (2 beats)    -> 320 ms per move  (half speed)
+     semicroma  (0.25 beats) ->  50 ms per move  (4x faster than a quarter note)
+     croma      (0.5 beats)  -> 100 ms per move  (2x)
+     semiminima (1 beat)     -> 200 ms per move  (reference speed)
+     minima     (2 beats)    -> 400 ms per move  (half speed)
    Smaller BEAT_INTERVAL = everything faster, the ratios stay the same. */
 const BEAT_INTERVAL = 200;
 
@@ -839,44 +1181,15 @@ function setSpeedForNote(noteName) {
   startGameLoop();                                // apply the new speed immediately
 }
 
-// ----- GAME MODES, LEVELS AND NOTES TO CHOOSE FROM -----
+// ----- SETTINGS -----
 
-// Name of the free composition mode (the old "Practice Mode")
-const FREE_MODE_NAME = 'Free Mode';
-
-/* Levels of the two "challenge" modes (Free Mode has no levels).
-   - label: text shown in the header ("LVL 1 : G minor")
-   - kind 'scale' needs root + type (see SCALES); kind 'chord' needs symbol (see CHORDS). */
-const LEVELS_BY_MODE = {
-  'Scale Mode': [
-    { label: 'G minor',    kind: 'scale', root: 'G', type: 'minor' },
-    { label: 'C major',    kind: 'scale', root: 'C', type: 'major' },
-    { label: 'D dorian',   kind: 'scale', root: 'D', type: 'dorian' },
-    { label: 'A min pent', kind: 'scale', root: 'A', type: 'minorPentatonic' }
-  ],
-  'Harmony Mode': [
-    { label: 'Gm',    kind: 'chord', symbol: 'Gm' },
-    { label: 'C',     kind: 'chord', symbol: 'C' },
-    { label: 'G7',    kind: 'chord', symbol: 'G7' },
-    { label: 'Fmaj7', kind: 'chord', symbol: 'Fmaj7' }
-  ]
-};
-
-let freeMode = false;                              // true while playing Free Mode
-let activeLevels = LEVELS_BY_MODE['Scale Mode'];   // set again every time a game starts
-let currentLevelIndex = 0;
-
-// ----- Settings of the challenge modes (Scale / Harmony) -----
+// Settings of Play Mode
 const PITCH_OPTIONS = 3;       // notes on the board at the same time (1 right + the others wrong)
 const PITCH_POINTS = 5;        // points for a correct note
 const WRONG_PENALTY = 2;       // points lost for a wrong note
 const MIN_SNAKE_LENGTH = 3;    // a wrong note shortens the snake, but never below this
 
-/* true  -> the header shows all the notes still to collect (easier, good for learning)
-   false -> missing notes are shown as "?" (harder: the player must know the scale) */
-const SHOW_MISSING_NOTES = true;
-
-// ----- Settings of the Free Mode -----
+// Settings of Practice Mode (for now the free composition, it will change)
 const FREE_NOTES_ON_BOARD = 5;     // how many notes are on the board at the same time
 const COMPOSITION_VISIBLE = 6;     // how many of the last composed notes the header shows
 
@@ -888,26 +1201,24 @@ const RHYTHM_LABELS = {
   semicroma: '1/16'
 };
 
-// Names of the 12 notes used by the Free Mode and for the WRONG notes of the other modes
+// Names of the 12 notes used by Practice Mode and for the WRONG notes of Play Mode
 const FLAT_NAMES  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FREE_NOTE_NAMES = SHARP_NAMES;   // use FLAT_NAMES here if you prefer Bb, Eb...
 
 // ----- State -----
-let levelTargets = [];      // challenge modes: note names the level asks for, e.g. ['G','Bb','D']
-let levelCollected = [];    // challenge modes: names already eaten in this level
+let freeMode = false;       // true while playing Practice Mode
+let levelTargets = [];      // Play Mode: note names the level asks for, e.g. ['G','Bb','D']
+let levelCollected = [];    // Play Mode: names already eaten in this level
 let pitchFoods = [];        // notes currently on the board: { x, y, label, correct }
 
-/* Free Mode: the song composed so far, one entry per eaten note:
+/* Practice Mode: the song composed so far, one entry per eaten note:
    { name: 'G', rhythm: 'croma', beats: 0.5 } */
 let composition = [];
 
-/* Free Mode: duration given to the next note you eat.
+/* Practice Mode: duration given to the next note you eat.
    It changes every time the snake eats a rhythm note (croma, minima, ...). */
 let currentRhythm = 'semiminima';
-
-// Header line under "LVL x" (element added in index.html)
-const noteProgress = document.getElementById('noteProgress');
 
 // ----- Helpers for placing things on the board -----
 
@@ -939,18 +1250,13 @@ function pickRandom(list) {
 
 // Called by initGame(): prepares the notes of the chosen mode
 function startMode(modeName) {
-  freeMode = (modeName === FREE_MODE_NAME);
+  freeMode = (modeName === PRACTICE_MODE_NAME);
 
-  if (freeMode) {
-    startFreeMode();
-  } else {
-    // Unknown mode names fall back to the Scale Mode levels
-    activeLevels = LEVELS_BY_MODE[modeName] || LEVELS_BY_MODE['Scale Mode'];
-    startLevel(0);
-  }
+  if (freeMode) startFreeMode();
+  else startLevel(selectedLevelIndex);
 }
 
-// ----- FREE MODE -----
+// ----- PRACTICE MODE (temporary: free composition) -----
 
 // Starts a free composition: empty song and FREE_NOTES_ON_BOARD notes to choose from
 function startFreeMode() {
@@ -960,7 +1266,7 @@ function startFreeMode() {
   levelCollected = [];
   pitchFoods = [];
 
-  setLevel(1, 'Free');            // header: "LVL 1 : Free"
+  setLevel(1, 'Practice');        // header: "LVL 1 : Practice"
   setScore(0);
 
   for (let i = 0; i < FREE_NOTES_ON_BOARD; i++) addFreeNote();
@@ -973,24 +1279,24 @@ function addFreeNote() {
   const pool = FREE_NOTE_NAMES.filter((n) => !namesOnBoard.includes(n));
   const cell = randomFreeCell();
 
-  // In Free Mode every note is "correct": the player decides what to play
+  // In Practice Mode every note is "correct": the player decides what to play
   pitchFoods.push({ x: cell.x, y: cell.y, label: pickRandom(pool), correct: true });
 }
 
-// ----- CHALLENGE MODES (Scale / Harmony) -----
+// ----- PLAY MODE -----
 
 // Starts a level: builds the list of notes and puts the first choices on the board
 function startLevel(index) {
-  currentLevelIndex = index % activeLevels.length;
-  const level = activeLevels[currentLevelIndex];
+  selectedLevelIndex = index;
+  const lvl = LEVELS[index];
 
-  levelTargets = (level.kind === 'scale')
-    ? generateScale(level.root, level.type)
-    : generateChord(level.symbol);
+  levelTargets = (lvl.kind === 'scale')
+    ? generateScale(lvl.root, lvl.type)
+    : generateChord(lvl.symbol);
   levelCollected = [];
   pitchFoods = [];
 
-  setLevel(currentLevelIndex + 1, level.label);   // updates "LVL x : name" in the header
+  setLevel(index + 1, lvl.label);   // updates "LVL x : name" in the header
   spawnPitchFoods();
   updateNoteProgress();
 }
@@ -1030,7 +1336,7 @@ function drawPitchFoods(ctx) {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `${Math.floor(GRID_SIZE * 0.6)}px GamePaused, monospace`;
+  ctx.font = `${Math.floor(GRID_SIZE * 0.6)}px PressStart2P, monospace`;
 
   pitchFoods.forEach((p) => {
     const x = p.x * GRID_SIZE;
@@ -1055,7 +1361,7 @@ function drawPitchFoods(ctx) {
 function eatPitchFood(index) {
   const eaten = pitchFoods[index];
 
-  // FREE MODE: the note is added to the song with the current rhythm. Always grows, never penalized.
+  // PRACTICE MODE: the note is added to the song with the current rhythm. Always grows, never penalized.
   if (freeMode) {
     composition.push({
       name: eaten.label,
@@ -1070,22 +1376,25 @@ function eatPitchFood(index) {
     return 'correct';
   }
 
-  // CHALLENGE MODES
+  // PLAY MODE
   let result;
 
   if (eaten.correct) {
     levelCollected.push(eaten.label);
     setScore(score + PITCH_POINTS);
+    wrongStreak = 0;                                 // a correct note cancels the mistakes
     result = 'correct';
   } else {
-    setScore(Math.max(0, score - WRONG_PENALTY));   // the score never goes below 0
+    setScore(Math.max(0, score - WRONG_PENALTY));    // the score never goes below 0
+    wrongStreak++;                                   // one more mistake in a row
     result = 'wrong';
   }
 
   if (levelCollected.length >= levelTargets.length) {
-    startLevel(currentLevelIndex + 1);   // all notes collected: next level (loops back at the end)
+    levelJustCompleted = true;   // updateAndDraw() shows the "LEVEL COMPLETE" screen after drawing
+    pitchFoods = [];             // nothing left to eat
   } else {
-    spawnPitchFoods();                   // new set of choices
+    spawnPitchFoods();           // new set of choices
   }
 
   updateNoteProgress();
@@ -1094,8 +1403,8 @@ function eatPitchFood(index) {
 
 // ----- Header line -----
 
-/* Challenge modes: the notes of the level (collected = green, missing = grey).
-   Free Mode: the last notes of the song with their duration, then the current rhythm in [ ]. */
+/* Play Mode: the notes of the level (collected = green, missing = grey).
+   Practice Mode: the last notes of the song with their duration, then the current rhythm in [ ]. */
 function updateNoteProgress() {
   if (!noteProgress) return;
 
@@ -1113,11 +1422,18 @@ function updateNoteProgress() {
     return;
   }
 
-  noteProgress.innerHTML = levelTargets
+  // Amateur: every note is shown.  Expert: the missing notes are hidden behind "?"
+  const expert = currentDifficulty === "expert";
+
+  const notesHtml = levelTargets
     .map((n) => levelCollected.includes(n)
-      ? `<span class="note-done">${n}</span>`
-      : `<span class="note-todo">${SHOW_MISSING_NOTES ? n : '?'}</span>`)
-    .join(' ');
+      ? `<span class="note-done">${n}</span>`                      // already eaten: always visible
+      : `<span class="note-todo">${expert ? "?" : n}</span>`)      // still missing: hidden in Expert
+    .join(" ");
+
+  // "MISS 1/3": mistakes in a row so far
+  noteProgress.innerHTML = notesHtml +
+    `<span class="note-miss">MISS ${wrongStreak}/${MAX_WRONG_STREAK}</span>`;
 }
 
 // Extra pixels each sprite is stretched along the movement direction (hides gaps).
@@ -1160,12 +1476,21 @@ function getAngleFromVector(dx, dy) {
 }
 
 // Initializes the play screen, resets the snake and starts the game loop
-function initGame(modeName = "Standard") {
+function initGame(modeName = PLAY_MODE_NAME) {
   staticHeader.classList.remove("hidden");
   levelInfo.classList.remove("hidden");
   scoreContainer.classList.remove("hidden");
 
+  const seqBox = document.getElementById("sequencer");
+  if (seqBox) seqBox.classList.remove("hidden");
+
   setScore(0);
+
+  // Reset the end-of-game state for the new game
+  isGameOver = false;
+  levelJustCompleted = false;
+  wrongStreak = 0;
+  currentModeName = modeName;     // PLAY AGAIN uses it to restart in the same mode
 
   snake = [
     { x: 10, y: 10 }, // Head
@@ -1177,22 +1502,26 @@ function initGame(modeName = "Standard") {
 
   // Every new game starts at the quarter-note speed (otherwise it would keep the old speed)
   currentInterval = START_INTERVAL;
-
+  resetSequencerPlayhead();   // the sequencer starts again from the first step
+  
   pitchFoods = [];
   food = null;
   placeFood();            // the rhythm note (changes the speed and the duration of the next notes)
 
-  startMode(modeName);    // Free Mode: empty song.  Scale / Harmony: level 1
+  startMode(modeName);    // Practice Mode: empty song.  Play Mode: the selected level
   if (noteProgress) noteProgress.classList.remove("hidden");   // show the notes line
   startGameLoop();
 }
 
 // Main game loop: updates snake coordinates and redraws the canvas
 function updateAndDraw() {
+  if (isGameOver) return;   // safety: a late timer tick after the game ended does nothing
+  advanceSequencer();       // the sequencer moves one step on the SAME tick as the snake
+  
   const ctx = canvas.getContext("2d");
   direction = nextDirection;
 
-    const head = {
+  const head = {
     x: (snake[0].x + direction.x + COLS) % COLS,
     y: snake[0].y + direction.y
   };
@@ -1200,11 +1529,20 @@ function updateAndDraw() {
   if (head.y < MIN_ROW) head.y = MAX_ROW;
   if (head.y > MAX_ROW) head.y = MIN_ROW;
 
-    // Did the head land on the rhythm note?
+  // Did the head land on the rhythm note?
   const ateFood = food !== null && head.x === food.x && head.y === food.y;
 
   // Did the head land on one of the pitch notes? (-1 = none)
   const pitchIndex = pitchFoods.findIndex((p) => p.x === head.x && p.y === head.y);
+
+  // Will the snake get longer on this move? (rhythm note or correct pitch note)
+  const willGrow = ateFood || (pitchIndex !== -1 && pitchFoods[pitchIndex].correct);
+
+  /* Did the head hit the snake's own body?
+     If the snake is NOT growing, the last cell (the tail) moves away on this same move,
+     so moving into the tail's cell is allowed: it is left out of the check. */
+  const bodyToCheck = willGrow ? snake : snake.slice(0, -1);
+  const hitSelf = bodyToCheck.some((s) => s.x === head.x && s.y === head.y);
 
   // Add the new head in front
   snake.unshift(head);
@@ -1213,13 +1551,13 @@ function updateAndDraw() {
   let shrink = false;    // true -> a wrong note was eaten, the snake gets shorter
 
   if (ateFood) {
-    if (!freeMode) setScore(score + 1);   // in Free Mode the score is the length of the song
+    if (!freeMode) setScore(score + 1);   // in Practice Mode the score is the length of the song
     setSpeedForNote(food.note);           // speed = duration of the note just eaten
-    currentRhythm = food.note;            // the next notes you eat get this duration (Free Mode)
+    currentRhythm = food.note;            // the next notes you eat get this duration (Practice Mode)
     updateNoteProgress();                 // refresh the "[1/8]" in the header
     placeFood();
     grow = true;
-  } 
+  }
 
   if (pitchIndex !== -1) {
     const result = eatPitchFood(pitchIndex);
@@ -1227,9 +1565,8 @@ function updateAndDraw() {
     else shrink = true;
   }
 
-  if (!grow) snake.pop();                                   // normal move: length unchanged
+  if (!grow) snake.pop();                                       // normal move: length unchanged
   if (shrink && snake.length > MIN_SNAKE_LENGTH) snake.pop();   // wrong note: one cell shorter
- 
 
   ctx.fillStyle = "#111";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1242,10 +1579,9 @@ function updateAndDraw() {
     (MAX_ROW - MIN_ROW + 1) * GRID_SIZE
   );
 
-  // NEW: draw the note before the snake, so the snake is drawn on top of it
-  drawFood(ctx);
-
+  drawFood(ctx);         // the rhythm note
   drawPitchFoods(ctx);   // the notes to choose from, drawn under the snake
+
   // Draw from tail to head so the head always overlaps the body cleanly
   for (let i = snake.length - 1; i >= 0; i--) {
     const segment = snake[i];
@@ -1271,6 +1607,16 @@ function updateAndDraw() {
 
     drawRotatedSprite(ctx, sprite, segment.x, segment.y, angle);
   }
+
+  /* The checks for the end of the game come AFTER drawing, so the player sees
+     the final frame (the head over the body, or the last note) before the next screen. */
+  if (hitSelf) {
+    endGame("YOU ATE YOURSELF");
+  } else if (!freeMode && wrongStreak >= MAX_WRONG_STREAK) {
+    endGame(`${MAX_WRONG_STREAK} WRONG NOTES IN A ROW`);
+  } else if (!freeMode && levelJustCompleted) {
+    completeLevel();
+  }
 }
 
 // Arrow keys change the snake's direction (no 180-degree turns)
@@ -1292,3 +1638,104 @@ Promise.all([
   animateTitle();
   setupFirstClick();
 });
+
+// ==========================================
+// 11. DRUM SEQUENCER (draft, no sound yet)
+// One row for each percussion instrument, 16 steps per row.
+// Dash = empty step, X = a hit is placed there (click to switch).
+// ==========================================
+const DRUM_STEPS = 16;
+
+const DRUM_TRACKS = [
+  { id: "kick",      label: "KICK" },
+  { id: "snare",     label: "SNARE" },
+  { id: "closedHat", label: "CL HAT" },
+  { id: "openHat",   label: "OP HAT" },
+  { id: "tom1",      label: "TOM 1" },
+  { id: "tom2",      label: "TOM 2" },
+  { id: "woods",     label: "WOODS" },
+  { id: "clap",      label: "CLAP" },
+  { id: "rimshot",   label: "RIMSHOT" },
+  { id: "ride",      label: "RIDE" }
+];
+
+// The pattern: drumPattern.kick[0] is true if the kick plays on the first step, and so on.
+// LATER: the sounds will read this object (one beat of the clock = one step).
+const drumPattern = {};
+DRUM_TRACKS.forEach((t) => { drumPattern[t.id] = new Array(DRUM_STEPS).fill(false); });
+
+// Example like in the sketch: an X every 4 steps on the kick (delete this line to start empty)
+[3, 7, 11, 15].forEach((i) => { drumPattern.kick[i] = true; });
+
+// Builds the rows with their 16 buttons
+function buildSequencer() {
+  const box = document.getElementById("sequencer");
+  if (!box) return;
+  box.innerHTML = "";
+
+  // A click inside the sequencer must not count as "the first click" that starts the game
+  box.addEventListener("click", (e) => e.stopPropagation());
+
+  DRUM_TRACKS.forEach((track) => {
+    const row = document.createElement("div");
+    row.className = "seq-row";
+
+    const label = document.createElement("span");
+    label.className = "seq-label";
+    label.textContent = track.label;
+    row.appendChild(label);
+
+    for (let i = 0; i < DRUM_STEPS; i++) {
+      const step = document.createElement("button");
+      step.className = "seq-step" + (i % 4 === 0 && i > 0 ? " seq-group" : "") +
+                       (drumPattern[track.id][i] ? " on" : "");
+      step.dataset.step = i;   // >>> ADDED (sync): the column number, used to light the playing column
+      step.title = `${track.label} - step ${i + 1}`;
+      step.addEventListener("click", () => {
+        drumPattern[track.id][i] = !drumPattern[track.id][i];
+        step.classList.toggle("on", drumPattern[track.id][i]);
+      });
+      row.appendChild(step);
+    }
+    box.appendChild(row);
+  });
+}
+
+buildSequencer();
+
+// ----- SYNC WITH THE SNAKE -----
+// The sequencer has NO timer of its own: it moves one step every time the snake moves
+// (advanceSequencer is called at the start of updateAndDraw). So:
+//   - snake and sequencer are always exactly in time with each other
+//   - when a rhythm note changes the snake speed (setSpeedForNote), the lights change speed too
+//   - later the song will set BEAT_INTERVAL (60000 / BPM), and everything follows the song
+let sequencerStep = -1;     // column that is lit now (-1 = none)
+
+// Lights column "step" and switches off the previous one
+function lightSequencerColumn(step) {
+  document.querySelectorAll("#sequencer .seq-step.playing")
+    .forEach((el) => el.classList.remove("playing"));
+  if (step < 0) return;
+  document.querySelectorAll(`#sequencer .seq-step[data-step="${step}"]`)
+    .forEach((el) => el.classList.add("playing"));
+}
+
+// One step forward (16 steps, then it starts again from the first)
+function advanceSequencer() {
+  sequencerStep = (sequencerStep + 1) % DRUM_STEPS;
+  lightSequencerColumn(sequencerStep);
+
+  // LATER (sounds): here play every instrument that has an X in this column, for example
+  //   DRUM_TRACKS.forEach((t) => { if (drumPattern[t.id][sequencerStep]) playDrumSound(t.id); });
+}
+
+// New game: next step will be the first one
+function resetSequencerPlayhead() {
+  sequencerStep = -1;
+  lightSequencerColumn(-1);
+}
+
+// Game stopped (game over / level complete): no column stays lit
+function clearSequencerLight() {
+  lightSequencerColumn(-1);
+}
