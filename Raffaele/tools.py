@@ -1,8 +1,14 @@
-from pathlib import path
+import numpy as np
+#make path as object readeble on different operative system 
+from pathlib import Path
+#will be necessary for cleaning the pattern text sequence
 import re
+#useful for translating the amplitude numbers in byte
 import struct
+#adds an header that gives infornation about byte reading
 import wave
 
+# the key is how many subdivision in a bar, the value divides the duration in seconds of a beat (in 4/4 signature)
 STEP_DIVISORS = {
     4: 1,
     8: 2,
@@ -12,14 +18,16 @@ STEP_DIVISORS = {
     32: 8,
 }
 
-
+#sums two different audio signals applying chosen gain to each of them
+#a nd b list of samples that have to be of equal length
 def mix(a, b, a_gain=1.0, b_gain=1.0):
+    
     if len(a) != len(b):
         raise ValueError('Length, does not match, add silence to the shortest one')
     
-    return [x * a_gain + y * b_gain for x,y in zip(a, b)]
+    return [x * a_gain + y * b_gain for x, y in zip(a, b)]
 
-
+#fits either too shorts or too long list of samples to the chosen number of samples, padding with silence the void if the list is too short
 def fit(wave_data, n_samples):
     if n_samples < 0:
         raise ValueError('Number of samples must be non-negative')
@@ -27,24 +35,31 @@ def fit(wave_data, n_samples):
     void_samples = max(0, n_samples - len(wave_data))
     return wave_data[:n_samples] + [0.0] * void_samples
 
-
+#normalize all amplitude samples, scaling the peak 0.95 and keeping the ratio with the rest of the samples
 def normalize(wave_data, peak = 0.95):
+    #stops if void wave_data
     if not wave_data:
         return []
+    #finds the highest value in absolute value (either positive or negative)
     max_val = max(abs(s) for s in wave_data)
+    #if silence, no division for zero, returns the silence signal
     if max_val == 0:
         return list(wave_data)
+    #computes the normalizing factor for getting the wanted peak out of the max_value
     scale = peak / max_val
+    #multiplies all samples for the scaling factor
     return [s * scale for s in wave_data]
 
-
+#leaving the pattern with only information string
 def _clean_pattern(pattern):
+    #substituting with ""(void string) all spacings (\s), tab, and let it read consequential characters with +
+    #pattern is the string to clear
     return re.sub(r"[\s|]+", "", pattern)
 
-
+#translates x and . into 1 fof active steps, 0 for resting steps
 def read_pattern(pattern):
     steps = []
-    for symbol in pattern:
+    for symbol in _clean_pattern(pattern):
         if symbol == 'x':
             steps.append(1)
         elif symbol == '.':
@@ -53,7 +68,7 @@ def read_pattern(pattern):
             raise ValueError('Use only x for a hit and . for a rest')
     return steps
 
-
+#manages velocity (gain) depending on wheter there are accents X, normal hits x or either silence .
 def read_accents(pattern):
     gains = []
     for symbol in _clean_pattern(pattern):
@@ -316,6 +331,7 @@ def _load_wav_mono(path, trim_tail_db=-80.0):
         samples = samples[: active[-1] + 1] if len(active) > 0 else np.array([], dtype=np.float64)
 
     return samples.tolist(), int(src_sr)
+
 
 def make_wav_instrument(wav_path):
     """Converte un file .wav in una funzione instrument(sample_rate=...) con cache."""
